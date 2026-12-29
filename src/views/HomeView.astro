@@ -1,262 +1,177 @@
 ---
 import ItemCard from '../components/ItemCard.astro';
 import CategoryCard from '../components/CategoryCard.astro';
-import BotanicalPlate from '../components/BotanicalPlate.astro';
-import { interpolate, useTranslations, type Locale } from '../i18n/ui';
+import Photo from '../components/Photo.astro';
+import { interpolate, itemCount, useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import { catalogueStats, itemsOfKind, rootCategories } from '../data/catalog';
+import { catalogueStats, categoryBySlug, categoryLead, childCategories, itemsInCategoryTree, itemsOfKind, rootCategories, wallItems } from '../data/catalog';
 import { resolveLocalized } from '../i18n/localized-content';
 
 interface Props { locale: Locale; }
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 
-const featured = [...itemsOfKind('plant').slice(0, 3), ...itemsOfKind('animal').slice(0, 1)];
-const highlights = itemsOfKind('research').slice(0, 2);
+const collections = [
+  { href: localePath(locale, 'plants'), label: t.nav.plants, count: catalogueStats.plants },
+  { href: localePath(locale, 'animals'), label: t.nav.animals, count: catalogueStats.animals },
+  { href: localePath(locale, 'research'), label: t.nav.research, count: catalogueStats.research },
+];
+const nameOf = (item: (typeof wallItems)[number]) => resolveLocalized(item.name, locale)?.text ?? item.slug;
+const segment = { plant: 'plants', animal: 'animals', research: 'research' } as const;
+// two large groups first, then the crops of the field: every tile is a real category page
+const groups = rootCategories('plant').flatMap((root) => childCategories(root.slug));
+const longan = categoryBySlug('longan2');
+const longanPlate = longan ? categoryLead('longan2') : undefined;
 const animals = itemsOfKind('animal');
+const animalPicks = [...animals.filter((i) => ['fish', 'insect'].includes(i.categorySlug)), ...animals.filter((i) => !['fish', 'insect'].includes(i.categorySlug))].slice(0, 4);
+const research = itemsOfKind('research');
 ---
 
-<!-- ============ HERO ============ -->
-<section class="hero">
-  <div class="hero__art" aria-hidden="true">
-    <svg viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" focusable="false">
-      <defs>
-        <linearGradient id="hero-g" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#173d32" />
-          <stop offset="58%" stop-color="#1d4a3c" />
-          <stop offset="100%" stop-color="#0f2a22" />
-        </linearGradient>
-      </defs>
-      <rect width="1200" height="800" fill="url(#hero-g)" />
-      <g opacity="0.22" fill="#b9c99a">
-        <ellipse cx="980" cy="250" rx="120" ry="300" transform="rotate(-18 980 250)" />
-        <ellipse cx="1080" cy="330" rx="90" ry="260" transform="rotate(-28 1080 330)" />
-        <ellipse cx="880" cy="360" rx="70" ry="200" transform="rotate(8 880 360)" />
-      </g>
-      <path d="M0 640 C 240 560 420 600 640 660 C 860 720 1040 700 1200 650 L1200 800 L0 800Z" fill="#0f2a22" opacity="0.55" />
-      <path d="M0 720 C 260 660 460 700 700 740 C 920 776 1060 760 1200 730 L1200 800 L0 800Z" fill="#0f2a22" opacity="0.75" />
-    </svg>
-  </div>
-  <div class="shell shell--wide hero__inner">
-    <div class="hero__copy">
-      <p class="eyebrow hero__eyebrow">{t.hero.eyebrow}</p>
-      <h1 class="hero__title">
-        {t.hero.title.split(' ').map((phrase) => <span class="phrase">{phrase}</span>)}
-      </h1>
-      <p class="lead hero__lead">{t.hero.lead}</p>
-
+<section class="hero on-dark">
+  <div class="shell hero__copy">
+    <h1>{t.hero.title.split(' ').map((phrase) => <><span class="phrase">{phrase}</span>{' '}</>)}</h1>
+    <div class="hero__side">
+      <p class="hero__lead">{t.hero.lead}</p>
       <form class="hero__search" role="search" action={localePath(locale, 'search')} method="get" aria-label={t.a11y.searchForm}>
         <label class="visually-hidden" for="hero-q">{t.hero.searchLabel}</label>
-        <input id="hero-q" name="q" type="search" placeholder={t.hero.searchPlaceholder} autocomplete="off" />
-        <button class="btn btn--bronze" type="submit">{t.nav.search}</button>
+        <input id="hero-q" class="field" name="q" type="search" placeholder={t.hero.searchPlaceholder} autocomplete="off" enterkeyhint="search" />
+        <button class="btn hero__btn" type="submit">{t.nav.search}</button>
       </form>
-
-      <div class="hero__actions">
-        <a class="btn" href={localePath(locale, 'plants')}>{t.hero.cta}</a>
-        <a class="btn btn--ghost hero__ghost" href={localePath(locale, 'about')}>{t.hero.ctaSecondary}</a>
-      </div>
-
-      <dl class="hero__stats">
-        <div><dt>{t.collections.plants.title}</dt><dd>{interpolate(t.labels.itemCount, { count: catalogueStats.plants })}</dd></div>
-        <div><dt>{t.collections.animals.title}</dt><dd>{interpolate(t.labels.itemCount, { count: catalogueStats.animals })}</dd></div>
-        <div><dt>{t.collections.research.title}</dt><dd>{interpolate(t.labels.itemCount, { count: catalogueStats.research })}</dd></div>
-      </dl>
+      <ul class="hero__collections">
+        {collections.map((c) => <li><a href={c.href}>{c.label} <span>{itemCount(t, c.count)}</span></a></li>)}
+      </ul>
     </div>
   </div>
+  {wallItems.length ? (
+    <Fragment>
+      <ul class="wall" aria-label={t.home.wallLabel}>
+        {wallItems.map((item) => (
+          <li>
+            <a href={localePath(locale, `${segment[item.kind]}/${item.slug}`)}>
+              <Photo photo={item.photos![0]!} alt={nameOf(item)} sizes="(min-width: 62rem) 10vw, 20vw" eager />
+              <span class="wall__name" aria-hidden="true">{nameOf(item)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      <p class="shell wall__note"><span>{interpolate(t.home.wallNote, { count: wallItems.length, total: catalogueStats.plants + catalogueStats.animals + catalogueStats.research })}</span></p>
+    </Fragment>
+  ) : null}
 </section>
 
-<!-- ============ THREE COLLECTIONS ============ -->
 <section class="section">
-  <div class="shell shell--wide">
-    <div class="section__head reveal">
-      <p class="eyebrow">{t.labels.catalogue}</p>
-      <h2>{t.labels.exploreCollection}</h2>
+  <div class="shell">
+    <div class="section__head">
+      <h2>{t.collections.plants.title}</h2>
+      <p class="lead">{t.collections.plants.lead}</p>
+      <a class="btn btn--line" href={localePath(locale, 'plants')}>{interpolate(t.home.seeAll, { count: catalogueStats.plants })}</a>
     </div>
-    <div class="collections">
-      <a class="collection collection--plants reveal" href={localePath(locale, 'plants')}>
-        <BotanicalPlate seed="collection-plants" variant="wide" label={null} />
-        <span class="collection__body">
-          <span class="collection__kicker">{interpolate(t.labels.itemCount, { count: catalogueStats.plants })}</span>
-          <span class="collection__title">{t.collections.plants.title}</span>
-          <span class="collection__lead">{t.collections.plants.lead}</span>
-        </span>
-      </a>
-      <a class="collection collection--animals reveal" href={localePath(locale, 'animals')}>
-        <BotanicalPlate seed="collection-animals" variant="wide" label={null} tone="bronze" />
-        <span class="collection__body">
-          <span class="collection__kicker">{interpolate(t.labels.itemCount, { count: catalogueStats.animals })}</span>
-          <span class="collection__title">{t.collections.animals.title}</span>
-          <span class="collection__lead">{t.collections.animals.lead}</span>
-        </span>
-      </a>
-      <a class="collection collection--research reveal" href={localePath(locale, 'research')}>
-        <BotanicalPlate seed="collection-research" variant="wide" label={null} tone="forest" />
-        <span class="collection__body">
-          <span class="collection__kicker">{interpolate(t.labels.itemCount, { count: catalogueStats.research })}</span>
-          <span class="collection__title">{t.collections.research.title}</span>
-          <span class="collection__lead">{t.collections.research.lead}</span>
-        </span>
-      </a>
+    <div class="cats">
+      {groups.map((c) => <CategoryCard category={c} locale={locale} />)}
     </div>
   </div>
 </section>
 
-<!-- ============ FEATURED (asymmetric editorial) ============ -->
-<section class="section section--tint">
-  <div class="shell shell--wide">
-    <div class="split split--flip">
-      <div class="reveal">
-        <p class="eyebrow">{t.labels.catalogue}</p>
-        <h2>{t.collections.plants.title}</h2>
-        <p class="lead">{t.collections.plants.lead}</p>
-        <p><a class="btn btn--ghost" href={localePath(locale, 'plants')}>{t.labels.exploreCategories}</a></p>
-        <div class="cat-grid">
-          {rootCategories('plant').map((c) => <CategoryCard category={c} locale={locale} />)}
-        </div>
-      </div>
-      <div class="grid-auto editorial-offset">
-        {featured.map((item) => <ItemCard item={item} locale={locale} />)}
+{longan && longanPlate ? (
+  <section class="section section--dew">
+    <!-- a real specimen plate, shown whole -->
+    <div class="shell plate-feature__grid">
+      <a class="plate-feature__image" href={localePath(locale, `plants/${longanPlate.slug}`)}>
+        <Photo photo={longanPlate.photos![0]!} alt={interpolate(t.a11y.photoOf, { name: nameOf(longanPlate) })} sizes="(min-width: 62rem) 46vw, 92vw" />
+      </a>
+      <div>
+        <h2>{interpolate(t.home.longanTitle, { count: itemsInCategoryTree('longan2').length })}</h2>
+        <p class="lead">{t.home.longanBody}</p>
+        <a class="btn btn--line" href={localePath(locale, 'plants/category/longan2')}>{t.home.longanLink}</a>
       </div>
     </div>
-  </div>
-</section>
+  </section>
+) : null}
 
-<!-- ============ ANIMALS strip ============ -->
 <section class="section">
-  <div class="shell shell--wide">
-    <div class="section__head reveal">
-      <p class="eyebrow">{t.labels.catalogue}</p>
+  <div class="shell">
+    <div class="section__head">
       <h2>{t.collections.animals.title}</h2>
       <p class="lead">{t.collections.animals.lead}</p>
+      <a class="btn btn--line" href={localePath(locale, 'animals')}>{interpolate(t.home.seeAll, { count: catalogueStats.animals })}</a>
     </div>
-    <div class="grid-auto">
-      {animals.slice(0, 3).map((item) => <ItemCard item={item} locale={locale} />)}
+    <div class="card-grid">
+      {animalPicks.map((item) => <ItemCard item={item} locale={locale} />)}
     </div>
-    <p class="section__foot"><a class="btn btn--ghost" href={localePath(locale, 'animals')}>{t.labels.exploreCollection}</a></p>
   </div>
 </section>
 
-<!-- ============ RESEARCH (forest band) ============ -->
-<section class="section section--forest">
-  <div class="shell shell--wide">
-    <div class="section__head reveal">
-      <p class="eyebrow">{t.labels.catalogue}</p>
+<section class="section section--dark on-dark">
+  <div class="shell research">
+    <div class="research__head">
       <h2>{t.collections.research.title}</h2>
       <p class="lead">{t.collections.research.lead}</p>
+      <a class="btn btn--line" href={localePath(locale, 'research')}>{interpolate(t.home.seeAll, { count: catalogueStats.research })}</a>
     </div>
-    <div class="research-strip">
-      {highlights.map((item) => {
-        const itemName = resolveLocalized(item.name, locale);
-        const itemSummary = resolveLocalized(item.summary, locale);
-        return (
-        <article class="research-card reveal">
-          <h3><a href={localePath(locale, `research/${item.slug}`)}>{itemName?.text}</a></h3>
-          <p class="scientific" lang="la">{item.scientificName !== '—' ? item.scientificName : ''}</p>
-          <p>{itemSummary?.text}</p>
-          <p class="research-card__cta"><a href={localePath(locale, `research/${item.slug}`)}>{t.labels.viewDetail} →</a></p>
-        </article>
-        );
-      })}
-    </div>
-    <p class="section__foot"><a class="btn btn--ghost" href={localePath(locale, 'research')}>{t.labels.exploreCollection}</a></p>
+    <ul>
+      {research.slice(0, 6).map((item) => <li><a href={localePath(locale, `research/${item.slug}`)}>{nameOf(item)}</a></li>)}
+    </ul>
   </div>
 </section>
 
-<!-- ============ ABOUT teaser ============ -->
-<section class="section section--tight">
-  <div class="shell shell--wide">
-    <div class="about-teaser reveal">
-      <div>
-        <p class="eyebrow">{t.labels.aboutProject}</p>
-        <h2>{t.about.sectionProject}</h2>
-        <p class="lead">{t.about.lead}</p>
-      </div>
-      <p><a class="btn" href={localePath(locale, 'about')}>{t.labels.aboutProject}</a></p>
+<section class="section">
+  <div class="shell about">
+    <h2>{t.about.sectionProject}</h2>
+    <div>
+      <p class="lead">{t.home.about}</p>
+      <a class="btn btn--line" href={localePath(locale, 'about')}>{t.labels.aboutProject}</a>
     </div>
   </div>
 </section>
 
 <style>
-  /* ---------- hero ---------- */
-  .hero { position: relative; color: var(--ivory); overflow: clip; }
-  .hero__art { position: absolute; inset: 0; }
-  .hero__art svg { width: 100%; height: 100%; }
-  .hero__inner { position: relative; padding-block: clamp(3.5rem, 10vw, 7.5rem) clamp(3rem, 8vw, 6rem); }
-  .hero__copy { max-width: 46rem; }
-  .hero__eyebrow { color: var(--sage) !important; }
-  .hero__title { color: var(--ivory); font-size: var(--step-5); max-width: 30ch; }
-  /* Thai words must not be broken mid-word (browsers break Thai anywhere): keep each
-     dictionary phrase on one line and let the line break only between phrases. */
-  .hero__title .phrase { display: inline-block; margin-inline-end: 0.26em; }
-  html[lang='th'] .hero__title { font-size: clamp(1.55rem, 6vw, 3.9rem); max-width: 26ch; }
-  .hero__lead { color: rgba(246, 243, 233, 0.88); max-width: 52ch; }
-  .hero__search { display: flex; gap: var(--space-2xs); flex-wrap: wrap; margin-block: var(--space-m) var(--space-s); }
-  .hero__search input {
-    flex: 1 1 18rem;
-    font: inherit;
-    padding: 0.9rem 1.2rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid rgba(246, 243, 233, 0.35);
-    background: rgba(246, 243, 233, 0.96);
-    color: var(--ink);
-  }
-  .hero__actions { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
-  .hero__ghost { --btn-fg: var(--ivory) !important; border-color: rgba(246, 243, 233, 0.5) !important; }
-  .hero__ghost:hover { --btn-bg: rgba(246, 243, 233, 0.12) !important; --btn-fg: var(--ivory) !important; }
-  .hero__stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-m) var(--space-xl);
-    margin: var(--space-l) 0 0;
-    padding-block-start: var(--space-s);
-    border-block-start: 1px solid rgba(246, 243, 233, 0.25);
-  }
-  .hero__stats dt { font-size: var(--step--1); letter-spacing: 0.12em; text-transform: uppercase; color: var(--sage); }
-  .hero__stats dd { margin: 0.2rem 0 0; font-family: var(--font-display); font-size: var(--step-1); }
+  .hero { background: var(--canopy); color: #fff; }
+  .hero__copy { display: grid; gap: var(--space-m) var(--space-xl); padding-block: clamp(2rem, 5vw, 4.25rem) clamp(1.75rem, 4vw, 3.25rem); }
+  .hero h1 { color: #fff; font-size: var(--step-5); font-weight: 600; max-width: 19ch; }
+  .phrase { display: inline-block; }
+  .hero__lead { color: var(--on-dark-soft); font-size: var(--step-1); line-height: 1.65; margin: 0; }
+  .hero__side { display: grid; gap: var(--space-m); align-content: end; max-width: 38rem; }
+  .hero__search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
+  .hero__search .field { min-height: 3.25rem; border-color: #fff; }
+  .hero__btn { min-height: 3.25rem; background: var(--pollen); border-color: var(--pollen); color: var(--ink); }
+  .hero__btn:hover { background: #fff; border-color: #fff; color: var(--ink); }
+  .hero__collections { display: flex; flex-wrap: wrap; gap: 0 1.75rem; list-style: none; margin: 0; padding: 0; }
+  .hero__collections a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; min-height: 2.75rem; color: #fff; font-family: var(--font-display); font-weight: 500; text-underline-offset: 0.3em; }
+  .hero__collections a:hover { color: var(--pollen); }
+  .hero__collections span { color: var(--on-dark-soft); font-weight: 400; }
+  @media (min-width: 62rem) { .hero__copy { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
 
-  /* ---------- sections ---------- */
-  .section__head { max-width: 58ch; margin-block-end: var(--space-l); }
-  .section__foot { margin-block-start: var(--space-l); }
-  .collections { display: grid; gap: var(--grid-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
-  .collection {
-    position: relative;
-    display: block;
-    border-radius: var(--radius-l);
-    overflow: hidden;
-    text-decoration: none;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    transition: transform var(--dur-mid) var(--ease-organic), box-shadow var(--dur-mid) var(--ease-organic);
-  }
-  .collection:hover { transform: translateY(-4px); box-shadow: var(--shadow-lift); }
-  .collection__body { display: grid; gap: 0.35rem; padding: var(--space-m); }
-  .collection__kicker { font-size: var(--step--1); color: var(--bronze-deep); letter-spacing: 0.1em; text-transform: uppercase; }
-  .collection__title { font-family: var(--font-display); font-size: var(--step-2); color: var(--forest); }
-  html[lang='th'] .collection__title { font-family: var(--font-thai-display); }
-  .collection__lead { color: var(--ink-soft); font-size: var(--step--1); }
+  /* the collection by colour: small originals side by side, never enlarged into a banner */
+  .wall { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; }
+  .wall li { aspect-ratio: 1; min-width: 0; }
+  .wall a { position: relative; display: block; height: 100%; overflow: hidden; }
+  .wall :global(.photo) { width: 100%; height: 100%; object-fit: cover; }
+  .wall__name { position: absolute; inset: auto 0.75rem 0 0; padding: 0.3rem 0.6rem 0.25rem; background: #fff; color: var(--ink); font: 600 var(--step--1)/1.4 var(--font-display); opacity: 0; transform: translateY(40%); transition: opacity 140ms var(--ease), transform 180ms var(--ease); }
+  .wall a:is(:hover, :focus-visible) .wall__name { opacity: 1; transform: none; }
+  .wall a:focus-visible { z-index: 1; outline-offset: -3px; }
+  .wall__note { margin-block: 0; padding-block: 0.7rem; color: var(--on-dark-soft); font-size: var(--step--1); }
+  @media (max-width: 40rem) { .wall__name { display: none; } }
+  @media (min-width: 40.01rem) and (max-width: 61.99rem) { .wall { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
+  @media (min-width: 62rem) { .wall { grid-template-columns: none; grid-template-rows: repeat(3, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } }
 
-  .cat-grid { display: grid; gap: 0.6rem; margin-block-start: var(--space-m); }
+  .cats { display: grid; gap: var(--space-m) var(--grid-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+  .cats :global(.cat) { grid-template-columns: 7rem minmax(0, 1fr); }
+  @media (min-width: 62rem) { .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cats :global(.cat) { grid-template-columns: 9.5rem minmax(0, 1fr); } .cats :global(.cat__name) { font-size: var(--step-2); } }
 
-  .research-strip { display: grid; gap: var(--grid-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
-  .research-card {
-    border: 1px solid rgba(246, 243, 233, 0.24);
-    border-radius: var(--radius-l);
-    padding: var(--space-m);
-    background: rgba(246, 243, 233, 0.06);
-  }
-  .research-card p { color: rgba(246, 243, 233, 0.86); }
-  .research-card__cta a { color: var(--sage) !important; text-decoration: none; font-weight: 600; }
+  .plate-feature__grid { display: grid; gap: var(--space-l); align-items: center; }
+  .plate-feature__image { display: block; padding: clamp(0.75rem, 2vw, 1.5rem); background: #fff; }
+  .plate-feature__grid h2 { margin-block-end: var(--space-s); }
+  .plate-feature__grid .lead { margin-block-end: var(--space-m); }
+  @media (min-width: 62rem) { .plate-feature__grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--space-xl); } }
 
-  .about-teaser {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-m);
-    align-items: center;
-    justify-content: space-between;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-l);
-    padding: clamp(1.5rem, 4vw, var(--space-xl));
-    background: var(--surface);
-  }
-  .about-teaser > div { max-width: 52ch; }
+  .research { display: grid; gap: var(--space-l) var(--space-xl); }
+  .research__head { display: grid; gap: var(--space-s); align-content: start; justify-items: start; }
+  .research__head .lead { margin: 0; }
+  .research ul { list-style: none; margin: 0; padding: 0; border-block-start: 1px solid rgb(255 255 255 / 0.25); }
+  .research li { border-block-end: 1px solid rgb(255 255 255 / 0.25); }
+  .research li a { display: block; padding-block: 0.95rem; font: 500 var(--step-1)/1.5 var(--font-display); text-decoration: none; }
+  .research li a:hover { color: var(--pollen); text-decoration: underline; text-decoration-thickness: 2px; }
+  .about { display: grid; gap: var(--space-s) var(--space-xl); }
+  .about .lead { margin-block-end: var(--space-m); }
+  @media (min-width: 62rem) { .research, .about { grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr); } }
 </style>

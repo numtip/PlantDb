@@ -1,0 +1,17 @@
+---
+/** Bloom shapes shared by the compact plates in long catalogues (one definition per page). */
+const blooms = [5, 6, 7, 8];
+---
+
+<svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    {blooms.map((petals) => (
+      <g id={`bloom-${petals}`} fill="currentColor">
+        {Array.from({ length: petals }, (_, i) => (
+          <ellipse rx="26" ry="55" transform={`rotate(${(360 / petals) * i}) translate(0 -46)`} opacity={0.16 + (i % 3) * 0.07} />
+        ))}
+        <circle r="16" opacity="0.5" />
+      </g>
+    ))}
+  </defs>
+</svg>

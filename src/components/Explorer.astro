@@ -6,9 +6,9 @@
  */
 import ItemCard from './ItemCard.astro';
 import States from './States.astro';
+import PlateSymbols from './PlateSymbols.astro';
 import { useTranslations, type Locale } from '../i18n/ui';
-import { localePath } from '../i18n/urls';
-import { categories, publishedItems, type ItemKind } from '../data/catalog';
+import { categories, categoryPath, isStaging, publishedItems, type ItemKind } from '../data/catalog';
 import { resolveLocalized } from '../i18n/localized-content';
 
 interface Props {
@@ -20,7 +20,12 @@ interface Props {
 const { locale, kind, initialCategory } = Astro.props;
 const t = useTranslations(locale);
 
-const scoped = kind ? publishedItems.filter((i) => i.kind === kind) : publishedItems;
+// rendered in the default (name) order so the client script has nothing to move on load
+const sortName = (i: (typeof publishedItems)[number]) => (resolveLocalized(i.name, locale)?.text ?? i.slug).toLowerCase();
+const scoped = publishedItems
+  .filter((i) => !kind || i.kind === kind)
+  .sort((a, b) => sortName(a).localeCompare(sortName(b), 'th'));
+const compact = scoped.length > 24;
 const kindCategories = categories.filter((c) => (kind ? c.kind === kind : true));
 
 const labels = {
@@ -34,6 +39,7 @@ const labels = {
   sortName: t.labels.sortName,
   sortScientific: t.labels.sortScientific,
   count: t.labels.resultCount,
+  countOne: t.labels.resultCountOne,
   emptyTitle: t.states.emptyTitle,
   emptyBody: t.states.emptyBody,
   hint: t.labels.emptySearchHint,
@@ -51,55 +57,50 @@ const labels = {
 ---
 
 <section class="explorer" data-explorer data-initial-category={initialCategory ?? ''}>
-  <form class="explorer__form" role="search" aria-label={labels.ariaSearch} data-explorer-form>
+  <form class="explorer__tools" role="search" aria-label={labels.ariaSearch} data-explorer-form>
     <label class="visually-hidden" for="q">{labels.searchLabel}</label>
-    <input
-      id="q"
-      name="q"
-      type="search"
-      class="explorer__input"
-      placeholder={labels.placeholder}
-      autocomplete="off"
-      data-explorer-input
-    />
-    <button class="btn btn--bronze" type="submit">{t.nav.search}</button>
+    <input id="q" name="q" type="search" class="field explorer__input" placeholder={labels.placeholder} autocomplete="off" enterkeyhint="search" data-explorer-input />
+    <button class="btn" type="submit">{t.nav.search}</button>
   </form>
 
   <div class="explorer__filters" role="group" aria-label={labels.ariaFilters}>
-    <span class="explorer__filterlabel">{labels.category}</span>
     <div class="explorer__chips" data-explorer-chips>
       <button type="button" class="chip" data-cat="" aria-pressed="true">{labels.all}</button>
       {labels.categories.map((c) => (
-        <button type="button" class="chip" data-cat={c.slug} aria-pressed={initialCategory === c.slug ? 'true' : 'false'}>
-          {c.label}
-        </button>
+        <button type="button" class="chip" data-cat={c.slug} aria-pressed={initialCategory === c.slug ? 'true' : 'false'}>{c.label}</button>
       ))}
     </div>
+  </div>
+
+  <div class="explorer__status">
+    <p class="explorer__count" data-explorer-count aria-live="polite"></p>
+    {isStaging && locale === 'en' && kind !== 'research' ? <p class="explorer__note">{t.staging.namesNote}</p> : null}
     <label class="explorer__sort">
-      <span class="explorer__filterlabel">{labels.sort}</span>
-      <select class="explorer__select" data-explorer-sort>
+      <span>{labels.sort}</span>
+      <select class="field" aria-label={labels.sort} data-explorer-sort>
         <option value="name">{labels.sortName}</option>
         <option value="scientific">{labels.sortScientific}</option>
       </select>
     </label>
   </div>
 
-  <p class="explorer__count" data-explorer-count aria-live="polite"></p>
+  {compact && !isStaging ? <PlateSymbols /> : null}
 
-  <div class="grid-auto" data-explorer-grid aria-label={labels.ariaResults}>
-    {scoped.map((item) => (
-      <div class="explorer__slot" data-slug={item.slug} data-name={resolveLocalized(item.name, locale)?.text ?? item.slug} data-scientific={item.scientificName} data-category={item.categorySlug} data-haystack={[
+  <div class:list={['card-grid', kind === 'research' && 'card-grid--wide']} data-explorer-grid aria-label={labels.ariaResults} role="group">
+    {scoped.map((item, i) => (
+      <div class="explorer__slot" data-slug={item.slug} data-name={resolveLocalized(item.name, locale)?.text ?? item.slug} data-scientific={item.scientificName} data-category={categoryPath(item.categorySlug).join(' ')} data-haystack={[
         item.name.th?.value,
         item.name.en?.value,
         item.commonName.th?.value,
         item.commonName.en?.value,
         item.scientificName,
         item.family,
-        item.tags.join(' '),
+        item.tags.map((tag) => tag.value).join(' '),
+        item.searchText,
       ]
         .filter(Boolean)
         .join(' ')}>
-        <ItemCard item={item} locale={locale} headingLevel={2} />
+        <ItemCard item={item} locale={locale} headingLevel={2} compact={compact} row={kind === 'research'} first={!initialCategory && i < 2} />
       </div>
     ))}
   </div>
@@ -109,11 +110,12 @@ const labels = {
   </div>
 </section>
 
-<script type="application/json" id="explorer-labels" set:html={JSON.stringify(labels)}></script>
+<script type="application/json" id="explorer-labels" set:html={JSON.stringify(labels).replace(/</g, '\\u003c')}></script>
 
 <script>
   type Labels = {
     count: string;
+    countOne: string;
     emptyTitle: string;
     emptyBody: string;
     hint: string;
@@ -148,6 +150,11 @@ const labels = {
     input.value = params.get('q') ?? '';
     sort.value = params.get('sort') ?? 'name';
 
+    // the page arrives in name order; each other order is worked out once, when first asked for
+    const collator = new Intl.Collator('th');
+    const orders: Record<string, typeof docs> = { name: docs };
+    const orderBy = (key: string) => (orders[key] ??= [...docs].sort((a, b) => collator.compare(a.scientific, b.scientific)));
+
     const activeCat = () => chips.find((c) => c.getAttribute('aria-pressed') === 'true')?.dataset.cat || '';
     const initialCat = root.dataset.initialCategory || '';
     if (initialCat) {
@@ -163,18 +170,20 @@ const labels = {
       const sortKey = sort.value;
 
       let visible = 0;
-      const ordered = [...docs].sort((a, b) =>
-        sortKey === 'scientific' ? a.scientific.localeCompare(b.scientific, 'th') : a.name.localeCompare(b.name, 'th'));
+      const ordered = orderBy(sortKey);
       ordered.forEach((doc) => {
         const matchesText = terms.every((tm) => doc.haystack.includes(tm));
-        const matchesCat = !cat || doc.category === cat;
+        const matchesCat = !cat || doc.category.split(' ').includes(cat);
         const show = matchesText && matchesCat;
-        doc.el.hidden = !show;
+        if (doc.el.hidden === show) doc.el.hidden = !show;
         if (show) visible += 1;
-        grid.appendChild(doc.el);
+      });
+      // move only the cards that are out of place
+      ordered.forEach((doc, i) => {
+        if (grid.children[i] !== doc.el) grid.insertBefore(doc.el, grid.children[i] ?? null);
       });
 
-      count.textContent = labels.count.replace('{count}', String(visible));
+      count.textContent = (visible === 1 ? labels.countOne : labels.count).replace('{count}', String(visible));
       empty.hidden = visible !== 0;
 
       if (pushState) {
@@ -197,52 +206,34 @@ const labels = {
     root.querySelector<HTMLFormElement>('[data-explorer-form]')?.addEventListener('submit', (e) => {
       e.preventDefault();
       apply();
-      grid.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      input.blur(); // closes the phone keyboard so the results are visible
+      count.scrollIntoView({ block: 'start' });
     });
 
     apply(false);
+    // on a phone the chips scroll sideways: bring the selected one into view
+    const strip = root.querySelector<HTMLElement>('[data-explorer-chips]')!;
+    const active = chips.find((c) => c.getAttribute('aria-pressed') === 'true');
+    if (active) strip.scrollLeft = active.offsetLeft - 16;
   }
 </script>
 
 <style>
-  .explorer__form {
-    display: flex;
-    gap: var(--space-2xs);
-    align-items: stretch;
-    flex-wrap: wrap;
-    margin-block-end: var(--space-m);
-  }
-  .explorer__input {
-    flex: 1 1 18rem;
-    font: inherit;
-    padding: 0.85rem 1.1rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-    color: var(--ink);
-  }
-  .explorer__input:focus-visible { border-color: var(--forest); }
-  .explorer__filters {
-    display: flex;
-    gap: var(--space-2xs) var(--space-s);
-    align-items: center;
-    flex-wrap: wrap;
-    margin-block-end: var(--space-s);
-  }
-  .explorer__filterlabel { font-size: var(--step--1); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
-  .explorer__chips { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-  .explorer__sort { display: flex; align-items: center; gap: 0.5rem; margin-inline-start: auto; }
-  .explorer__select {
-    font: inherit;
-    font-size: var(--step--1);
-    padding: 0.35rem 0.6rem;
-    border-radius: var(--radius-s);
-    border: 1px solid var(--line-strong);
-    background: var(--surface);
-  }
-  .explorer__count { color: var(--ink-soft); font-size: var(--step--1); margin-block-end: var(--space-s); }
+  .explorer__tools { position: sticky; top: var(--header-h); z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; padding-block: 0.75rem; background: var(--paper); }
+  .explorer__sort { display: flex; align-items: center; gap: 0.6rem; margin-inline-start: auto; color: var(--ink-soft); font-size: var(--step--1); white-space: nowrap; }
+  .explorer__sort .field { width: auto; }
+  .explorer__chips { position: relative; display: flex; flex-wrap: wrap; gap: 0.4rem; padding-block: 0.35rem; }
+  .explorer__status { display: flex; flex-wrap: wrap; gap: 0.25rem var(--space-m); align-items: center; margin-block: var(--space-s) var(--space-m); }
+  .explorer__status p { margin: 0; }
+  .explorer__count { font: 600 var(--step-1)/1.6 var(--font-display); scroll-margin-top: calc(var(--header-h) + 5rem); }
+  .explorer__note { color: var(--ink-soft); font-size: var(--step--1); }
+  .explorer__slot { display: flex; flex-direction: column; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 24rem; overflow-clip-margin: 1rem; }
   .explorer__slot[hidden] { display: none; }
-  .explorer__slot { display: flex; flex-direction: column; }
   .explorer__slot > :global(*) { flex: 1; }
-  .explorer__empty { margin-block-start: var(--space-m); }
+  @media (max-width: 61.99rem) {
+    .explorer__filters { margin-inline: calc(-1 * var(--gutter)); }
+    .explorer__chips { flex-wrap: nowrap; overflow-x: auto; padding: 0.35rem var(--gutter); scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 3rem), transparent); }
+    .explorer__chips::-webkit-scrollbar { display: none; }
+  }
+  @media (max-width: 40rem) { .explorer__status { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; } .explorer__note { grid-row: 2; grid-column: 1 / -1; } .explorer__sort > span { display: none; } }
 </style>

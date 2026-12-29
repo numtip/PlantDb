@@ -1,54 +1,63 @@
 ---
 import BotanicalPlate from './BotanicalPlate.astro';
-import { resolveLocalized } from '../i18n/localized-content';
+import Photo from './Photo.astro';
 import { useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import type { DemoItem } from '../data/catalog';
+import { resolveLocalized } from '../i18n/localized-content';
+import type { CatalogItem } from '../data/catalog';
 
-interface Props {
-  item: DemoItem;
-  locale: Locale;
-  categoryLabel?: string;
-  /** heading level: h3 under a section heading (home), h2 in catalogue/search grids */
-  headingLevel?: 2 | 3;
-}
-const { item, locale, categoryLabel, headingLevel = 3 } = Astro.props;
-const Heading = `h${headingLevel}` as 'h2' | 'h3';
+interface Props { item: CatalogItem; locale: Locale; headingLevel?: 2 | 3; compact?: boolean; /** research titles are long: photo beside the text */ row?: boolean; /** in the first view: load the photo at once */ first?: boolean; }
+const { item, locale, headingLevel = 3, compact = false, row = false, first = false } = Astro.props;
+const Heading = headingLevel === 2 ? 'h2' : 'h3';
 const t = useTranslations(locale);
-
 const name = resolveLocalized(item.name, locale);
-const common = resolveLocalized(item.commonName, locale);
-const fallback = name?.isFallback ?? false;
-const unreviewed = name?.isUnreviewed ?? false;
+const other = item.name[locale === 'th' ? 'en' : 'th'];
+const alternate = item.photos && other && other.value !== name?.text && !(locale === 'th' && other.reviewStatus === 'in-review') ? other : undefined;
 const href = localePath(locale, `${item.kind === 'plant' ? 'plants' : item.kind === 'animal' ? 'animals' : 'research'}/${item.slug}`);
-const altText = t.a11y.imageOf.replace('{name}', name?.text ?? item.slug);
+const lead = item.photos?.[0];
 ---
 
-<article class="card item-card reveal">
-  <a class="item-card__link" href={href} aria-label={`${name?.text ?? item.slug} — ${t.labels.viewDetail}`}>
-    <BotanicalPlate seed={item.slug} label={altText} tone={item.kind === 'plant' ? 'sage' : item.kind === 'animal' ? 'bronze' : 'forest'} />
-  </a>
-  <div class="card__body">
-    <p class="card__meta">
-      {categoryLabel ? <span class="item-card__cat">{categoryLabel}</span> : null}
-      {unreviewed ? <span class="badge">{t.labels.demoContent}</span> : null}
-    </p>
+<article class:list={['card', item.kind === 'research' && row && 'card--row']}>
+  <div class:list={['card__image', lead?.whole && 'card__image--whole']}>
+    {lead
+      ? <Photo photo={lead} alt="" sizes="(min-width: 82rem) 19rem, (min-width: 40rem) 30vw, 46vw" eager={first} priority={first} />
+      : <BotanicalPlate compact={compact} seed={item.slug} label={null} tone={item.kind === 'plant' ? 'sage' : item.kind === 'animal' ? 'bronze' : 'forest'} />}
+  </div>
+  <div class="card__label">
     <Heading class="card__title"><a href={href}>{name?.text ?? item.slug}</a></Heading>
-    {fallback ? <p class="item-card__fallback">⚠︎ {t.labels.originalLanguage}</p> : null}
-    <p class="scientific" lang="la">{item.scientificName}</p>
-    {common && common.text !== name?.text ? <p class="card__meta">{common.text}</p> : null}
-    <p class="item-card__cta"><a href={href}>{t.labels.viewDetail} →</a></p>
+    {alternate ? <p class="card__alt" lang={alternate.locale}>{alternate.value}</p> : null}
+    {item.scientificName !== '—' ? <p class="scientific" lang={/[\u0E00-\u0E7F]/.test(item.scientificName) ? 'th' : 'la'}>{item.scientificName}</p> : null}
+    {name?.isFallback ? <p class="card__flag">{t.labels.originalLanguage}</p> : null}
+    {name?.isUnreviewed ? <p class="card__flag">{t.labels.demoContent}</p> : null}
   </div>
 </article>
 
 <style>
-  .item-card__link { display: block; color: inherit; text-decoration: none; }
-  .item-card__cat { color: var(--bronze-deep); font-weight: 600; letter-spacing: 0.04em; }
-  .card__meta { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-  .card__title a { color: var(--forest); text-decoration: none; }
-  .card__title a:hover { text-decoration: underline; }
-  .item-card__cta { margin: auto 0 0; font-weight: 600; font-size: var(--step--1); }
-  .item-card__cta a { text-decoration: none; color: var(--bronze-deep); }
-  .item-card__fallback { font-size: var(--step--1); color: var(--bronze-deep); margin: 0; }
-  .scientific { margin: 0; font-size: var(--step--1); }
+  .card { position: relative; display: flex; flex-direction: column; min-width: 0; height: 100%; }
+  .card__image { aspect-ratio: 1; overflow: hidden; background: var(--dew); }
+  .card__image :global(.photo) { width: 100%; height: 100%; object-fit: cover; transition: transform 420ms var(--ease); }
+  .card__image--whole { border: 1px solid var(--line); background: #fff; }
+  .card__image--whole :global(.photo) { object-fit: contain; padding-block-end: 1.5rem; } /* clear of the label */
+  .card:hover .card__image:not(.card__image--whole) :global(.photo) { transform: scale(1.04); }
+  /* the name label sits over the print's lower edge, like the tag on a specimen */
+  .card__label { z-index: 1; flex: 1; margin: -1.5rem 1.5rem 0 0; padding: 0.7rem 0.75rem 0 0; background: var(--card-ground, #fff); }
+  .card__title { font-size: var(--step-1); font-weight: 600; line-height: 1.35; }
+  .card__title a { color: var(--ink); text-decoration: none; }
+  .card__title a::after { content: ''; position: absolute; inset: 0; } /* the whole card is the link */
+  .card:hover .card__title a { color: var(--leaf); text-decoration: underline; text-decoration-thickness: 2px; }
+  .card__title a:focus-visible { outline: none; }
+  .card__title a:focus-visible::after { outline: 3px solid var(--orchid); outline-offset: 2px; }
+  .card__label p { margin: 0.1rem 0 0; }
+  .card__alt { color: var(--ink-soft); font-size: 0.9375rem; line-height: 1.5; }
+  .card__label .card__flag { margin-block-start: 0.3rem; color: var(--orchid); font-size: var(--step--1); line-height: 1.5; }
+  .card--row { flex-direction: row; align-items: flex-start; gap: 1rem; padding-block-start: 1rem; border-block-start: 1px solid var(--line); }
+  .card--row .card__image { flex: 0 0 8.5rem; }
+  .card--row .card__label { margin: 0; padding: 0; }
+  @media (max-width: 40rem) {
+    .card--row .card__image { flex-basis: 6.5rem; }
+    .card:not(.card--row) .card__label { margin: -0.9rem 0.75rem 0 0; padding: 0.5rem 0.4rem 0 0; }
+    .card__title { font-size: 1rem; }
+    .card__alt { font-size: 0.875rem; }
+    .scientific { font-size: 0.9375rem; }
+  }
 </style>

@@ -1,0 +1,24 @@
+---
+/** An original photograph. Never cropped when it is a specimen plate, never presented as anything else. */
+import { BASE } from '../i18n/urls';
+import type { Photo } from '../data/staging';
+
+interface Props { photo: Photo; alt: string; sizes: string; eager?: boolean; /** the main picture of the page */ priority?: boolean; }
+const { photo, alt, sizes, eager = false, priority = false } = Astro.props;
+const url = (w: number) => `${BASE}/media/${photo.id}-${w}.webp`;
+const src = url(photo.widths.find((w) => w >= 360) ?? photo.widths.at(-1)!);
+---
+
+<img
+  class:list={['photo', photo.whole && 'photo--whole']}
+  src={src}
+  srcset={photo.widths.map((w) => `${url(w)} ${w}w`).join(', ')}
+  sizes={sizes}
+  width={photo.width}
+  height={photo.height}
+  data-w={photo.width}
+  alt={alt}
+  loading={eager ? 'eager' : 'lazy'}
+  fetchpriority={priority ? 'high' : eager ? undefined : 'low'}
+  decoding="async"
+/>

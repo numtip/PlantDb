@@ -8,7 +8,8 @@
  *
  * Fallback policy (owner directive §3):
  *   1. If the requested locale exists and is reviewed  -> show it, no badge.
- *   2. If the requested locale exists but is unreviewed -> show it, badge "demo content".
+ *   2. If the requested locale exists but is unreviewed -> show it, badge "demo content"
+ *      (demo) or "unreviewed translation" with the original beside it (migrated records).
  *   3. If the requested locale is absent                -> show the source language value,
  *      badge "no translation yet — showing the original". The record is NEVER hidden.
  *   4. If nothing exists at all                          -> the UI renders an explicit
@@ -19,6 +20,7 @@ import type { Locale } from './ui';
 export type ReviewStatus =
   | 'approved'          // human-reviewed translation (owner/Design Director approved)
   | 'source'            // original language as captured from the source record
+  | 'in-review'         // machine translation of source text; nobody has checked it yet
   | 'demo-placeholder'; // synthetic text written for the design preview
 
 export type LocalizedRecord = {
@@ -35,8 +37,10 @@ export type ResolvedText = {
   text: string;
   /** true when the shown text is not in the requested locale */
   isFallback: boolean;
-  /** true when the shown text has not been human-reviewed */
+  /** true when the shown text is synthetic demo copy (legacy source text is real content) */
   isUnreviewed: boolean;
+  /** true when the shown text is a translation no person has checked */
+  isMachine?: boolean;
   shownLocale: Locale;
 };
 
@@ -61,7 +65,8 @@ export function resolveLocalized(
     return {
       text: exact.value,
       isFallback: false,
-      isUnreviewed: exact.reviewStatus !== 'approved',
+      isUnreviewed: exact.reviewStatus === 'demo-placeholder',
+      isMachine: exact.reviewStatus === 'in-review',
       shownLocale: requested,
     };
   }
@@ -72,7 +77,7 @@ export function resolveLocalized(
     return {
       text: source.value,
       isFallback: source.locale !== requested,
-      isUnreviewed: source.reviewStatus !== 'approved',
+      isUnreviewed: source.reviewStatus === 'demo-placeholder',
       shownLocale: source.locale,
     };
   }
@@ -82,7 +87,7 @@ export function resolveLocalized(
     return {
       text: candidate.value,
       isFallback: candidate.locale !== requested,
-      isUnreviewed: candidate.reviewStatus !== 'approved',
+      isUnreviewed: candidate.reviewStatus === 'demo-placeholder',
       shownLocale: candidate.locale,
     };
   }

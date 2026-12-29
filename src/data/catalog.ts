@@ -14,6 +14,7 @@
  */
 import { makeLocalized, type LocalizedText } from '../i18n/localized-content';
 import type { Locale } from '../i18n/ui';
+import { loadStagingData, type DetailSection, type Photo } from './staging';
 
 export type ItemKind = 'plant' | 'animal' | 'research';
 
@@ -23,9 +24,14 @@ export type Category = {
   kind: ItemKind;
   parentSlug: string | null;
   name: LocalizedText;
+  /** legacy id of the record whose photograph stands for the category */
+  lead?: number;
 };
 
-export type DemoItem = {
+/** a legacy tag, with its English copy when the source is Thai */
+export type Tag = { value: string; en?: string };
+
+export type CatalogItem = {
   /** stable identity — mirrors legacy item id in the C4 schema */
   legacyId: number;
   slug: string;
@@ -34,7 +40,7 @@ export type DemoItem = {
   /** scientific name is locale-independent (never translated) */
   scientificName: string;
   family: string;
-  tags: string[];
+  tags: Tag[];
   name: LocalizedText;
   commonName: LocalizedText;
   summary: LocalizedText;
@@ -47,13 +53,24 @@ export type DemoItem = {
   media: { legacyPath: string | null; published: false };
   publication: { state: 'published' | 'unpublished' };
   provenance: {
-    source: 'demo-fixture';
-    contentStatus: 'demo-placeholder';
+    /** 'demo-fixture' or 'legacy:item:<id>' */
+    source: string;
+    contentStatus: 'demo-placeholder' | 'source';
     reviewed: false;
     note: string;
   };
+  /* ---- migrated records only ---- */
+  /** the legacy record title, exactly as stored */
+  recordName?: { value: string; locale: Locale; reviewStatus?: 'source' };
+  /** extra client-side search text */
+  searchText?: string;
+  /** original photographs, lead image first */
+  photos?: Photo[];
+  /** every mapped field, sanitised at export time */
+  detail?: { sections: DetailSection[] };
 };
 
+const T = (...values: string[]): Tag[] => values.map((value) => ({ value }));
 const L = (th: string | null, en: string | null, provenance: string): LocalizedText => {
   const out: LocalizedText = {};
   if (th !== null) out.th = makeLocalized(th, 'th', provenance);
@@ -61,7 +78,7 @@ const L = (th: string | null, en: string | null, provenance: string): LocalizedT
   return out;
 };
 
-export const categories: Category[] = [
+const demoCategories: Category[] = [
   { id: 1, slug: 'horticulture', kind: 'plant', parentSlug: null, name: L('พันธุ์ไม้สวน', 'Horticulture', 'demo:category:1') },
   { id: 2, slug: 'flower', kind: 'plant', parentSlug: 'horticulture', name: L('ไม้ดอกไม้ประดับ', 'Ornamentals', 'demo:category:2') },
   { id: 3, slug: 'orchid', kind: 'plant', parentSlug: 'flower', name: L('กล้วยไม้', 'Orchids', 'demo:category:3') },
@@ -76,10 +93,10 @@ export const categories: Category[] = [
   { id: 12, slug: 'breeding', kind: 'research', parentSlug: null, name: L('โครงการปรับปรุงพันธุ์', 'Breeding programmes', 'demo:category:12') },
 ];
 
-export const items: DemoItem[] = [
+const demoItems: CatalogItem[] = [
   {
     legacyId: 901, slug: 'rice-oryza', kind: 'plant', categorySlug: 'rice',
-    scientificName: 'Oryza sativa L.', family: 'Poaceae', tags: [' cereals', 'irrigated', 'staple'],
+    scientificName: 'Oryza sativa L.', family: 'Poaceae', tags: T(' cereals', 'irrigated', 'staple'),
     name: L('ข้าวสาธิต (พันธุ์ทดลอง)', 'Demo rice (trial line)', 'demo:item:901'),
     commonName: L('ข้าว', 'Rice', 'demo:item:901'),
     summary: L('พันธุ์ทดลองสำหรับแสดงหน้าตาแคตตาล็อก จัดอยู่ในกลุ่มพืชไร่ที่มีการปรับปรุงพันธุ์อย่างต่อเนื่อง',
@@ -98,7 +115,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 902, slug: 'turmeric-curcuma', kind: 'plant', categorySlug: 'vegetable',
-    scientificName: 'Curcuma longa L.', family: 'Zingiberaceae', tags: ['rhizome', 'medicinal'],
+    scientificName: 'Curcuma longa L.', family: 'Zingiberaceae', tags: T('rhizome', 'medicinal'),
     name: L('ขมิ้นชัน (ตัวอย่าง)', 'Turmeric (demo)', 'demo:item:902'),
     commonName: L('ขมิ้น', 'Turmeric', 'demo:item:902'),
     summary: L('ตัวอย่างพืชผักสมุนไพร แสดงการจัดวางข้อมูลลักษณะประจำพันธุ์',
@@ -115,7 +132,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 903, slug: 'lady-slipper-orchid', kind: 'plant', categorySlug: 'orchid',
-    scientificName: 'Paphiopedilum callosum (Rchb.f.) Stein', family: 'Orchidaceae', tags: ['orchid', 'conservation'],
+    scientificName: 'Paphiopedilum callosum (Rchb.f.) Stein', family: 'Orchidaceae', tags: T('orchid', 'conservation'),
     name: L('รองเท้านารี (ตัวอย่าง)', 'Lady’s slipper orchid (demo)', 'demo:item:903'),
     commonName: L('รองเท้านารี', 'Lady’s slipper', 'demo:item:903'),
     summary: L('ตัวอย่างไม้ดอกในกลุ่มกล้วยไม้ แสดงการใช้ชื่อวิทยาศาสตร์แบบยาวบนหน้าจอแคบ',
@@ -132,7 +149,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 904, slug: 'mango-mangifera', kind: 'plant', categorySlug: 'fruits',
-    scientificName: 'Mangifera indica L.', family: 'Anacardiaceae', tags: ['fruit', 'perennial'],
+    scientificName: 'Mangifera indica L.', family: 'Anacardiaceae', tags: T('fruit', 'perennial'),
     name: L('มะม่วง (ตัวอย่าง)', 'Mango (demo)', 'demo:item:904'),
     commonName: L('มะม่วง', 'Mango', 'demo:item:904'),
     summary: L('ตัวอย่างไม้ผลยืนต้น แสดงการ์ดภาพและรายละเอียดผล',
@@ -149,7 +166,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 905, slug: 'banana-musa', kind: 'plant', categorySlug: 'fruits',
-    scientificName: 'Musa × paradisiaca L.', family: 'Musaceae', tags: ['fruit', 'clonal'],
+    scientificName: 'Musa × paradisiaca L.', family: 'Musaceae', tags: T('fruit', 'clonal'),
     name: L('กล้วย (ตัวอย่าง)', 'Banana (demo)', 'demo:item:905'),
     commonName: L('กล้วย', 'Banana', 'demo:item:905'),
     summary: L('ตัวอย่างพืชขยายพันธุ์แบบโคลน แสดงจำนวนรายการหนาแน่นในหมวดเดียว',
@@ -166,7 +183,7 @@ export const items: DemoItem[] = [
   {
     /** single-locale record #1 — Thai only: the EN page must show the fallback badge */
     legacyId: 906, slug: 'mungbean-thai-only', kind: 'plant', categorySlug: 'legumes',
-    scientificName: 'Vigna radiata (L.) R. Wilczek', family: 'Fabaceae', tags: ['legume', 'soil-nitrogen'],
+    scientificName: 'Vigna radiata (L.) R. Wilczek', family: 'Fabaceae', tags: T('legume', 'soil-nitrogen'),
     name: L('ถั่วเขียว (ตัวอย่าง — มีเฉพาะภาษาไทย)', null, 'demo:item:906'),
     commonName: L('ถั่วเขียว', null, 'demo:item:906'),
     summary: L('รายการนี้มีข้อความเฉพาะภาษาไทย เพื่อสาธิตนโยบาย “ไม่ซ่อนรายการเมื่อยังไม่มีคำแปล”',
@@ -182,7 +199,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 907, slug: 'chili-capsicum', kind: 'plant', categorySlug: 'vegetable',
-    scientificName: 'Capsicum annuum L.', family: 'Solanaceae', tags: ['vegetable', 'spice'],
+    scientificName: 'Capsicum annuum L.', family: 'Solanaceae', tags: T('vegetable', 'spice'),
     name: L('พริก (ตัวอย่าง)', 'Chilli (demo)', 'demo:item:907'),
     commonName: L('พริก', 'Chilli', 'demo:item:907'),
     summary: L('ตัวอย่างพืชผักสวนครัว แสดงการจัดวางข้อมูลสั้น',
@@ -199,7 +216,7 @@ export const items: DemoItem[] = [
   {
     /** unpublished example — mirrors owner decision #2 (state preserved, hidden from public) */
     legacyId: 908, slug: 'draft-plant-example', kind: 'plant', categorySlug: 'flower',
-    scientificName: 'Demo species (draft record)', family: 'Demo family', tags: ['draft'],
+    scientificName: 'Demo species (draft record)', family: 'Demo family', tags: T('draft'),
     name: L('รายการฉบับร่าง (ยังไม่เผยแพร่)', 'Draft record (unpublished)', 'demo:item:908'),
     commonName: L('ตัวอย่างฉบับร่าง', 'Draft example', 'demo:item:908'),
     summary: L('รายการนี้ใช้สถานะ “ยังไม่เผยแพร่” เพื่อยืนยันว่ารายการร่างไม่แสดงบนหน้าสาธารณะ',
@@ -215,7 +232,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 909, slug: 'pig-large-white', kind: 'animal', categorySlug: 'pigs',
-    scientificName: 'Sus scrofa domesticus', family: 'Suidae', tags: ['pig', 'crossbreed-parent'],
+    scientificName: 'Sus scrofa domesticus', family: 'Suidae', tags: T('pig', 'crossbreed-parent'),
     name: L('สุกรพันธุ์ทดลอง (ตัวอย่าง)', 'Demo pig breed line', 'demo:item:909'),
     commonName: L('สุกร', 'Pig', 'demo:item:909'),
     summary: L('ตัวอย่างพันธุ์สัตว์ แสดงรูปแบบหน้าเดียวกับพืชแต่ใช้จังหวะการจัดวางต่างกัน',
@@ -231,7 +248,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 910, slug: 'tilapia-fish', kind: 'animal', categorySlug: 'fish',
-    scientificName: 'Oreochromis niloticus (L.)', family: 'Cichlidae', tags: ['fish', 'aquaculture'],
+    scientificName: 'Oreochromis niloticus (L.)', family: 'Cichlidae', tags: T('fish', 'aquaculture'),
     name: L('ปลานิล (ตัวอย่าง)', 'Nile tilapia (demo)', 'demo:item:910'),
     commonName: L('ปลานิล', 'Tilapia', 'demo:item:910'),
     summary: L('ตัวอย่างปลาในโครงการเพาะเลี้ยง แสดงการ์ดภาพในหมวดย่อย',
@@ -247,7 +264,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 911, slug: 'grasshopper-insect', kind: 'animal', categorySlug: 'insects',
-    scientificName: 'Orthoptera sp. (demo)', family: 'Acrididae', tags: ['insect', 'edible-insect'],
+    scientificName: 'Orthoptera sp. (demo)', family: 'Acrididae', tags: T('insect', 'edible-insect'),
     name: L('ตั๊กแตน (ตัวอย่าง)', 'Grasshopper (demo)', 'demo:item:911'),
     commonName: L('ตั๊กแตน', 'Grasshopper', 'demo:item:911'),
     summary: L('ตัวอย่างแมลงเศรษฐกิจ แสดงหมวดที่มีรายการเดียว',
@@ -263,7 +280,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 912, slug: 'breeding-programme-demo', kind: 'research', categorySlug: 'breeding',
-    scientificName: '—', family: '—', tags: ['breeding', 'participatory'],
+    scientificName: '—', family: '—', tags: T('breeding', 'participatory'),
     name: L('โครงการปรับปรุงพันธุ์ (ตัวอย่าง)', 'Breeding programme (demo)', 'demo:item:912'),
     commonName: L('งานวิจัย', 'Research', 'demo:item:912'),
     summary: L('ตัวอย่างหน้าโครงการวิจัย แสดงบทคัดย่อสองภาษาและรายชื่อนักวิจัยตัวอย่าง',
@@ -279,7 +296,7 @@ export const items: DemoItem[] = [
   },
   {
     legacyId: 913, slug: 'soil-health-programme', kind: 'research', categorySlug: 'breeding',
-    scientificName: '—', family: '—', tags: ['soil', 'regenerative'],
+    scientificName: '—', family: '—', tags: T('soil', 'regenerative'),
     name: L('โครงการสุขภาพดิน (ตัวอย่าง)', 'Soil-health programme (demo)', 'demo:item:913'),
     commonName: L('งานวิจัย', 'Research', 'demo:item:913'),
     summary: L('ตัวอย่างโครงการวิจัยเชิงพื้นที่ ใช้ทดสอบการแสดงผลหลายหมวด',
@@ -297,7 +314,7 @@ export const items: DemoItem[] = [
   // must show the English source text with the "no translation yet" badge (never hide the record).
   {
     legacyId: 914, slug: 'cover-crop-trial', kind: 'research', categorySlug: 'breeding',
-    scientificName: '—', family: '—', tags: ['cover crop', 'soil'],
+    scientificName: '—', family: '—', tags: T('cover crop', 'soil'),
     name: L(null, 'Cover-crop trial (demo)', 'demo:item:914'),
     commonName: L(null, 'Research', 'demo:item:914'),
     summary: L(null, 'An English-only record kept in the demo set so the Thai site can show the fallback state.', 'demo:item:914'),
@@ -311,6 +328,20 @@ export const items: DemoItem[] = [
     provenance: { source: 'demo-fixture', contentStatus: 'demo-placeholder', reviewed: false, note: 'synthetic, english-only' },
   },
 ];
+
+/* ---------------- data source: synthetic fixtures unless a private export is supplied -------- */
+
+const staging = loadStagingData();
+/** real records are loaded */
+export const isStaging = staging !== null;
+/** real records, still under review: banner, noindex and staging wording. A release build sets PLANTDB_PUBLIC=1. */
+export const isPreview = isStaging && process.env.PLANTDB_PUBLIC !== '1';
+export const stagingAbout = staging?.about ?? null;
+export const snapshotDate = staging?.meta.snapshotDate ?? '';
+export const categories: Category[] = staging?.categories ?? demoCategories;
+export const items: CatalogItem[] = staging?.items ?? demoItems;
+/** records on the home page wall, white through violet, green and yellow to red */
+export const wallItems: CatalogItem[] = (staging?.wall ?? []).map((id) => items.find((i) => i.legacyId === id)!).filter(Boolean);
 
 /* ---------------- derived helpers (single source of truth for the UI) ---------------- */
 
@@ -344,12 +375,12 @@ export function categorySubtree(slug: string): string[] {
   return out;
 }
 
-export function itemsInCategoryTree(slug: string): DemoItem[] {
+export function itemsInCategoryTree(slug: string): CatalogItem[] {
   const slugs = new Set(categorySubtree(slug));
   return publishedItems.filter((i) => slugs.has(i.categorySlug));
 }
 
-export function itemsOfKind(kind: ItemKind): DemoItem[] {
+export function itemsOfKind(kind: ItemKind): CatalogItem[] {
   return publishedItems.filter((i) => i.kind === kind);
 }
 
@@ -358,14 +389,24 @@ export function rootCategories(kind: ItemKind): Category[] {
   return categories.filter((c) => c.parentSlug === null && inKind.has(c.slug));
 }
 
-export function relatedItems(item: DemoItem, limit = 3): DemoItem[] {
-  return publishedItems
-    .filter((i) => i.slug !== item.slug && (i.kind === item.kind || i.categorySlug === item.categorySlug))
-    .slice(0, limit);
+export function relatedItems(item: CatalogItem, limit = 3): CatalogItem[] {
+  // same category first (nearest neighbours of this record), then the rest of the collection
+  const others = publishedItems.filter((i) => i.slug !== item.slug);
+  const byDistance = (a: CatalogItem, b: CatalogItem) => Math.abs(a.legacyId - item.legacyId) - Math.abs(b.legacyId - item.legacyId);
+  const sameCategory = others.filter((i) => i.categorySlug === item.categorySlug).sort(byDistance);
+  const sameKind = others.filter((i) => i.kind === item.kind && i.categorySlug !== item.categorySlug);
+  return [...sameCategory, ...sameKind].slice(0, limit);
 }
 
-export function itemBySlug(slug: string): DemoItem | undefined {
+export function itemBySlug(slug: string): CatalogItem | undefined {
   return publishedItems.find((i) => i.slug === slug);
+}
+
+/** a photograph that can stand for a category: its first record that has one */
+export function categoryLead(slug: string): CatalogItem | undefined {
+  const withPhoto = itemsInCategoryTree(slug).filter((i) => i.photos?.[0]);
+  const chosen = categoryBySlug(slug)?.lead;
+  return withPhoto.find((i) => i.legacyId === chosen) ?? withPhoto.find((i) => !i.photos![0]!.whole) ?? withPhoto[0];
 }
 
 /** section headline text used by collection pages */

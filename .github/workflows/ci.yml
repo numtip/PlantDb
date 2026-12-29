@@ -16,7 +16,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies
@@ -27,6 +27,9 @@ jobs:
 
       - name: Type + template check
         run: npx astro check
+
+      - name: Legacy-value transform tests (sanitiser, markers; synthetic input)
+        run: node scripts/c6/test-transform.mjs
 
       - name: TH/EN dictionary parity
         run: node --experimental-strip-types scripts/test-i18n.mjs
@@ -71,7 +74,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install dependencies

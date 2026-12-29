@@ -96,7 +96,8 @@ const locale = '${locale}';
 const { item } = Astro.props;
 const t = useTranslations(locale);
 const name = resolveLocalized(item.name, locale)?.text ?? item.slug;
-const summary = resolveLocalized(item.summary, locale)?.text ?? t.hero.lead;
+const summary = resolveLocalized(item.summary, locale)?.text
+  ?? \`\${name}\${item.scientificName !== '—' ? \` (\${item.scientificName})\` : ''}, \${t.meta.siteName}\`;
 ---
 
 <BaseLayout locale={locale} title={\`\${name} — PlantDb\`} description={summary} path={\`${seg}/\${item.slug}/\`}>
@@ -143,7 +144,7 @@ const t = useTranslations(locale);
 
 <BaseLayout locale={locale} title={\`\${t.states.notFoundTitle} — PlantDb\`} description={t.states.notFoundBody} noindex>
   <section class="section">
-    <div class="shell shell--wide">
+    <div class="shell">
       <States locale={locale} kind="notfound" as="h1" />
     </div>
   </section>

@@ -1,19 +1,10 @@
 ---
-/**
- * State components — empty / error / loading.
- * They are real, styled experiences (owner requirement #7), not browser defaults.
- */
+/** Empty, error and not-found states: each says what to do next. */
 import { useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
 
-interface Props {
-  locale: Locale;
-  kind: 'empty' | 'error' | 'notfound';
-  query?: string;
-  /** heading level — the 404 page uses States as the page's primary heading (h1) */
-  as?: 'h1' | 'h2';
-}
-const { locale, kind, query, as = 'h2' } = Astro.props;
+interface Props { locale: Locale; kind: 'empty' | 'error' | 'notfound'; as?: 'h1' | 'h2'; }
+const { locale, kind, as = 'h2' } = Astro.props;
 const Heading = as;
 const t = useTranslations(locale);
 const map = {
@@ -23,18 +14,13 @@ const map = {
 }[kind];
 ---
 
-<section class="state reveal" role={kind === 'error' ? 'alert' : 'status'}>
-  <span class="state__mark" aria-hidden="true">
-    {kind === 'empty' ? '◌' : kind === 'error' ? '⚠' : '∅'}
-  </span>
+<section class="state" role={kind === 'error' ? 'alert' : 'status'}>
   <Heading>{map.title}</Heading>
-  <p>{map.body}</p>
-  {query ? <p class="state__query"><code>{query}</code></p> : null}
-  <p><a class="btn btn--ghost" href={map.href}>{map.cta}</a></p>
+  <p class="lead">{map.body}</p>
+  <p><a class="btn" href={map.href}>{map.cta}</a></p>
 </section>
 
 <style>
-  .state__mark { display: block; font-size: 2.4rem; color: var(--bronze); line-height: 1; margin-block-end: var(--space-2xs); }
-  .state__query { color: var(--muted); }
-  .state__query code { background: rgba(23,61,50,.06); padding: 0.1rem 0.4rem; border-radius: var(--radius-s); }
+  .state { padding-block: var(--space-l); }
+  .state .lead { margin-block: var(--space-s) var(--space-m); }
 </style>

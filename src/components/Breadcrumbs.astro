@@ -4,7 +4,9 @@ import { localePath } from '../i18n/urls';
 import type { Crumb } from '../lib/types';
 
 interface Props { locale: Locale; trail: Crumb[]; }
-const { locale, trail } = Astro.props;
+const { locale } = Astro.props;
+// a collection and its top category can share a name; say it once
+const trail = Astro.props.trail.filter((c, i, all) => i === 0 || c.label !== all[i - 1]!.label);
 const t = useTranslations(locale);
 ---
 
@@ -12,17 +14,22 @@ const t = useTranslations(locale);
   <ol>
     <li><a href={localePath(locale)}>{t.labels.breadcrumbHome}</a></li>
     {trail.map((crumb) => (
-      <li>
-        {crumb.href ? <a href={crumb.href}>{crumb.label}</a> : <span aria-current="page">{crumb.label}</span>}
-      </li>
+      <li>{crumb.href ? <a href={crumb.href}>{crumb.label}</a> : <span aria-current="page">{crumb.label}</span>}</li>
     ))}
   </ol>
 </nav>
 
 <style>
-  .crumbs { font-size: var(--step--1); margin-block-end: var(--space-m); }
-  .crumbs ol { display: flex; flex-wrap: wrap; gap: 0.4rem; list-style: none; margin: 0; padding: 0; color: var(--muted); }
-  .crumbs li + li::before { content: '/'; margin-inline-end: 0.4rem; color: var(--line-strong); }
-  .crumbs a { color: var(--ink-soft); }
-  .crumbs [aria-current='page'] { color: var(--forest); font-weight: 600; }
+  .crumbs { font-size: var(--step--1); line-height: 1.4; }
+  ol { display: flex; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; color: var(--muted); }
+  li { display: flex; align-items: center; min-height: 2.75rem; }
+  li:not(:last-child)::after { content: '/'; margin-inline: 0.5rem; color: var(--line-strong); }
+  span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60ch; }
+  a { display: flex; align-items: center; min-height: 2.75rem; min-width: 1.5rem; color: var(--ink-soft); white-space: nowrap; }
+  /* on a phone: one line that scrolls; the heading below already names the page */
+  @media (max-width: 40rem) {
+    ol { flex-wrap: nowrap; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
+    li:not(:only-child):last-child { display: none; }
+    li:nth-last-child(2)::after { content: none; }
+  }
 </style>

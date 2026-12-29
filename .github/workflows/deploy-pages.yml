@@ -1,16 +1,12 @@
 name: Deploy to GitHub Pages (GATED — not active)
 
-# ⚠️ DO NOT ENABLE YET.
-# The owner has not approved publication ("no PR merge or Pages activation without owner
-# approval"). This workflow only runs when:
-#   1. Settings → Pages → Source = "GitHub Actions" is enabled by the owner, AND
-#   2. someone pushes to `main` or starts it manually.
-# Until then it is inert: pushes to feature branches never trigger it.
+# DO NOT RUN YET: the owner has not approved publication, and Pages is switched off.
+# Merging to main never starts this. It runs only when someone starts it by hand, and it can only
+# publish the demo site: real data and photographs are not in this repository. The real site is
+# released with scripts/c8 (see docs/C8-RELEASE.md).
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -28,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - run: node scripts/gen-routes.mjs
