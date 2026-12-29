@@ -99,7 +99,8 @@ for (const line of git('rev-list', '--objects', `${BASELINE}..HEAD`).split('\n')
 let hits = 0;
 for (const [label, content] of targets) {
   if (content.includes('\0') && !/^PG[D]MP/.test(content)) continue; // binary, e.g. screenshots
-  const text = flat(content);
+  // JSON and the legacy payload often store Thai as \uXXXX
+  const text = flat(content.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))));
   const found = [
     ['migrated string', wanted.filter((n) => text.includes(n)).length + copiedRuns(text)],
     ['legacy host name', hosts.filter((h) => content.includes(h)).length],

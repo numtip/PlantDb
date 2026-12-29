@@ -68,7 +68,7 @@ was loaded; otherwise it stops and asks for `load.mjs --force`.
 | `node scripts/c6/leak-scan.mjs` | no migrated text, legacy host name, private address or secret in any file, blob or commit message since the baseline; **run before every push** |
 
 These checks have limits. The leak scan misses a copied run under 24 characters out of a longer value,
-a whole value under 6 Thai or 10 Latin characters, and reworded text, and it does not know personal names that are absent from the source. The data check does
+a whole value under 6 Thai or 10 Latin characters, percent- or base64-encoded text and reworded text, and it does not know personal names that are absent from the source. The data check does
 not look for text invented outside the field rows.
 
 ## Known data gaps (source data, not repaired)
