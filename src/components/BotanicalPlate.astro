@@ -12,9 +12,11 @@ export interface Props {
   label?: string | null;
   variant?: 'default' | 'tall' | 'wide';
   tone?: 'sage' | 'bronze' | 'forest';
+  /** long lists: a few elements per plate, needs <PlateSymbols /> on the page */
+  compact?: boolean;
 }
 
-const { seed, label = null, variant = 'default', tone = 'sage' } = Astro.props;
+const { seed, label = null, variant = 'default', tone = 'sage', compact = false } = Astro.props;
 
 // cheap deterministic hash → stable artwork per record
 const hash = Array.from(seed).reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) % 100000, 7);
@@ -27,51 +29,62 @@ const ink = { sage: '#173d32', bronze: '#9c6a37', forest: '#0f2a22' }[tone];
 const fills = { sage: '#b9c99a', bronze: '#e3c19b', forest: '#d8e0c6' }[tone];
 ---
 
-<div class:list={['plate', variant === 'tall' && 'plate--tall', variant === 'wide' && 'plate--wide']}>
-  <svg
-    class="plate__art"
-    viewBox="0 0 400 300"
-    preserveAspectRatio="xMidYMid slice"
-    role={label ? 'img' : 'presentation'}
-    aria-label={label ?? undefined}
-    aria-hidden={label ? undefined : 'true'}
-    focusable="false"
-  >
-    <defs>
-      <linearGradient id={`g-${hash}`} x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color={fills} />
-        <stop offset="100%" stop-color="#f6f3e9" />
-      </linearGradient>
-    </defs>
-    <rect width="400" height="300" fill={`url(#g-${hash})`} />
-    <g transform={`translate(200 170) rotate(${rot})`} opacity="0.9">
-      {Array.from({ length: petals }).map((_, i) => {
-        const angle = (360 / petals) * i + offset;
-        return (
-          <ellipse
-            cx="0"
-            cy="0"
-            rx="26"
-            ry={78 * spread}
-            transform={`rotate(${angle}) translate(0 -46)`}
-            fill={ink}
-            opacity={0.16 + (i % 3) * 0.07}
-          />
-        );
-      })}
-      <circle r="16" fill={ink} opacity="0.5" />
-    </g>
-    <path
-      d="M0 300 C 90 250 130 210 200 210 C 270 210 310 250 400 300 Z"
-      fill={ink}
-      opacity="0.1"
-    />
-    <path d="M0 300 C 110 262 150 236 200 236 C 250 236 290 262 400 300 Z" fill={ink} opacity="0.08" />
-  </svg>
-  <span class="plate__grain" aria-hidden="true"></span>
-</div>
+{compact ? (
+  <div class:list={['plate', `plate--${tone}`]}>
+    <svg class="plate__art" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" role={label ? 'img' : 'presentation'} aria-label={label ?? undefined} aria-hidden={label ? undefined : 'true'} focusable="false">
+      <use href={`#bloom-${petals}`} transform={`translate(200 170) rotate(${rot + offset})`} color={ink} />
+    </svg>
+  </div>
+) : (
+  <div class:list={['plate', variant === 'tall' && 'plate--tall', variant === 'wide' && 'plate--wide']}>
+    <svg
+      class="plate__art"
+      viewBox="0 0 400 300"
+      preserveAspectRatio="xMidYMid slice"
+      role={label ? 'img' : 'presentation'}
+      aria-label={label ?? undefined}
+      aria-hidden={label ? undefined : 'true'}
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id={`g-${hash}`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color={fills} />
+          <stop offset="100%" stop-color="#f6f3e9" />
+        </linearGradient>
+      </defs>
+      <rect width="400" height="300" fill={`url(#g-${hash})`} />
+      <g transform={`translate(200 170) rotate(${rot})`} opacity="0.9">
+        {Array.from({ length: petals }).map((_, i) => {
+          const angle = (360 / petals) * i + offset;
+          return (
+            <ellipse
+              cx="0"
+              cy="0"
+              rx="26"
+              ry={78 * spread}
+              transform={`rotate(${angle}) translate(0 -46)`}
+              fill={ink}
+              opacity={0.16 + (i % 3) * 0.07}
+            />
+          );
+        })}
+        <circle r="16" fill={ink} opacity="0.5" />
+      </g>
+      <path
+        d="M0 300 C 90 250 130 210 200 210 C 270 210 310 250 400 300 Z"
+        fill={ink}
+        opacity="0.1"
+      />
+      <path d="M0 300 C 110 262 150 236 200 236 C 250 236 290 262 400 300 Z" fill={ink} opacity="0.08" />
+    </svg>
+    <span class="plate__grain" aria-hidden="true"></span>
+  </div>
+)}
 
 <style>
+  .plate--sage { background: linear-gradient(135deg, #b9c99a, #f6f3e9); }
+  .plate--bronze { background: linear-gradient(135deg, #e3c19b, #f6f3e9); }
+  .plate--forest { background: linear-gradient(135deg, #d8e0c6, #f6f3e9); }
   .plate__art {
     position: absolute;
     inset: 0;

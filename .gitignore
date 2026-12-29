@@ -16,3 +16,8 @@ references/
 .env.*
 *.pem
 *.key
+
+# C6 real data must never enter this public repository (it lives outside the work tree)
+site-data.json
+*.dump
+/staging/

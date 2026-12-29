@@ -3,12 +3,13 @@ import Breadcrumbs from '../components/Breadcrumbs.astro';
 import type { Crumb } from '../lib/types';
 import BotanicalPlate from '../components/BotanicalPlate.astro';
 import ItemCard from '../components/ItemCard.astro';
+import RecordSections from '../components/RecordSections.astro';
 import { useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
 import { resolveLocalized } from '../i18n/localized-content';
-import { categories, categoryPath, relatedItems, type DemoItem } from '../data/catalog';
+import { categories, categoryPath, relatedItems, type CatalogItem } from '../data/catalog';
 
-interface Props { locale: Locale; item: DemoItem; }
+interface Props { locale: Locale; item: CatalogItem; }
 const { locale, item } = Astro.props;
 const t = useTranslations(locale);
 
@@ -34,7 +35,17 @@ trail.push({ label: name?.text ?? item.slug });
 
 const related = relatedItems(item);
 const unreviewed = name?.isUnreviewed ?? false;
-const isFallback = name?.isFallback ?? false;
+const migrated = item.detail !== undefined;
+const rowFallback = item.detail?.sections.some((s) => s.rows.some((r) =>
+  !['varietyNameTh', 'varietyNameEn', 'titleTh', 'titleEn'].includes(r.key) &&
+  !r.entries.some((e) => e.lang === locale || e.lang === 'und'))) ?? false;
+const isFallback = (name?.isFallback ?? false) || rowFallback;
+// the other-language name and the stored record title stay visible under the heading
+const alternates = migrated
+  ? [item.name[locale === 'th' ? 'en' : 'th'], item.recordName]
+      .filter((v) => v !== undefined && v.value !== name?.text)
+      .filter((v, i, all) => all.findIndex((o) => o!.value === v!.value) === i)
+  : [];
 
 const rows: Array<{ label: string; value: string | undefined }> = [
   { label: t.detail.thaiName, value: item.name.th?.value },
@@ -58,23 +69,26 @@ const visibleRows = rows.filter((r) => r.value);
       <div class="detail__intro">
         <p class="eyebrow">{t.labels.catalogue} · {item.kind === 'plant' ? t.collections.plants.title : item.kind === 'animal' ? t.collections.animals.title : t.collections.research.title}</p>
         <h1>{name?.text ?? item.slug}</h1>
-        <p class="scientific detail__sci" lang="la">{item.scientificName !== '—' ? item.scientificName : ''}</p>
+        {alternates.map((alt) => <p class="detail__alt" lang={alt!.locale}>{alt!.value}</p>)}
+        <p class="scientific detail__sci" lang={/[\u0E00-\u0E7F]/.test(item.scientificName) ? 'th' : 'la'}>{item.scientificName !== '—' ? item.scientificName : ''}</p>
         {summary ? <p class="lead">{summary.text}</p> : null}
         <p class="detail__badges">
           {unreviewed ? <span class="badge">{t.labels.demoContent}</span> : null}
-          {isFallback ? <span class="badge">⚠︎ {t.labels.originalLanguage}</span> : null}
+          {isFallback ? <span class="badge">⚠︎ {name?.isFallback ? t.labels.originalLanguage : t.labels.partialOriginal}</span> : null}
           <span class="chip">{item.kind === 'plant' ? t.collections.plants.title : item.kind === 'animal' ? t.collections.animals.title : t.collections.research.title}</span>
         </p>
       </div>
       <div class="detail__plate">
         <BotanicalPlate seed={item.slug} variant="tall" label={t.a11y.imageOf.replace('{name}', name?.text ?? item.slug)} />
-        <p class="detail__media-note">{t.labels.noImage}</p>
+        <p class="detail__media-note">{migrated ? t.staging.mediaPending : t.labels.noImage}</p>
       </div>
     </div>
   </header>
 
   <div class="shell shell--wide detail__body">
     <div class="detail__main">
+      {migrated ? <RecordSections locale={locale} sections={item.detail!.sections} /> : (
+      <Fragment>
       {/* taxonomy card */}
       <section class="panel reveal" aria-labelledby="tax">
         <h2 id="tax">{t.detail.taxonomy}</h2>
@@ -108,6 +122,8 @@ const visibleRows = rows.filter((r) => r.value);
           <p>{notes.text}</p>
         </section>
       ) : null}
+      </Fragment>
+      )}
     </div>
 
     <aside class="detail__aside">
@@ -118,8 +134,9 @@ const visibleRows = rows.filter((r) => r.value);
           <div class="kv__row"><dt>{t.labels.publishedState}</dt><dd>{item.publication.state === 'published' ? t.labels.published : t.labels.unpublished}</dd></div>
           <div class="kv__row"><dt>{t.labels.category}</dt><dd>{trail[trail.length - 2]?.label ?? '—'}</dd></div>
           <div class="kv__row"><dt>{t.detail.sourceData}</dt><dd>{item.provenance.source}</dd></div>
+          {migrated ? <div class="kv__row"><dt>{t.staging.sourceHash}</dt><dd><code title={item.provenance.note}>{item.provenance.note.slice(0, 16)}</code></dd></div> : null}
         </dl>
-        <p class="notice">{t.labels.demoContent} — {t.about.bodyNote}</p>
+        {migrated ? null : <p class="notice">{t.labels.demoContent} — {t.about.bodyNote}</p>}
       </section>
 
       {item.tags.length ? (
@@ -152,22 +169,22 @@ const visibleRows = rows.filter((r) => r.value);
   .detail__sci { font-size: var(--step-1); margin-block-end: var(--space-xs); }
   .detail__badges { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-block-start: var(--space-s); }
   .detail__plate { position: relative; border-radius: var(--radius-l); overflow: hidden; border: 1px solid var(--line); }
-  .detail__media-note { margin: 0; padding: 0.6rem var(--space-s); font-size: var(--step--1); color: var(--muted); background: var(--ivory-warm); }
+  .detail__media-note { margin: 0; max-width: none; padding: 0.6rem var(--space-s); font-size: var(--step--1); color: var(--muted); background: var(--ivory-warm); }
   .detail__body { display: grid; gap: var(--grid-gap); padding-block: var(--space-l); }
   @media (min-width: 62rem) {
     .detail__body { grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr); align-items: start; }
   }
   .detail__main { display: grid; gap: var(--grid-gap); }
   .detail__aside { display: grid; gap: var(--grid-gap); }
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: clamp(1.15rem, 3vw, var(--space-l)); }
-  .panel h2 { font-size: var(--step-2); }
-  .panel--note { background: linear-gradient(180deg, rgba(185, 201, 154, 0.22), var(--surface)); }
-  .panel--meta { background: var(--ivory-warm); }
-  .kv { display: grid; gap: 0.55rem; margin: 0; }
-  .kv__row { display: grid; gap: 0.15rem; padding-block-end: 0.5rem; border-block-end: 1px dashed var(--line); }
-  .kv__row:last-child { border-block-end: 0; }
-  .kv dt { font-size: var(--step--1); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-  .kv dd { margin: 0; }
-  .kv--tight .kv__row { padding-block-end: 0.3rem; }
+  .detail :global(.panel) { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l); padding: clamp(1.15rem, 3vw, var(--space-l)); }
+  .detail :global(.panel h2) { font-size: var(--step-2); }
+  .detail :global(.panel--note) { background: linear-gradient(180deg, rgba(185, 201, 154, 0.22), var(--surface)); }
+  .detail :global(.panel--meta) { background: var(--ivory-warm); }
+  .detail :global(.kv) { display: grid; gap: 0.55rem; margin: 0; }
+  .detail :global(.kv__row) { display: grid; gap: 0.15rem; padding-block-end: 0.5rem; border-block-end: 1px dashed var(--line); }
+  .detail :global(.kv__row:last-child) { border-block-end: 0; }
+  .detail :global(.kv dt) { font-size: var(--step--1); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .detail :global(.kv dd) { margin: 0; }
+  .detail :global(.kv--tight .kv__row) { padding-block-end: 0.3rem; }
   .detail__tags { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 </style>

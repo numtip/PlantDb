@@ -1,8 +1,17 @@
 // Astro config — GitHub Pages project site (owner requirement: path /PlantDb/).
 // i18n uses Astro's built-in routing (default locale "th" served at the base path, "en" at /en/).
 import { defineConfig } from 'astro/config';
+import { assertOutsideGit } from './scripts/c6/config.mjs';
+
+// A build that reads real data (PLANTDB_DATA) may only write outside every git work tree.
+const outDir = process.env.PLANTDB_OUT_DIR ?? './dist';
+if (process.env.PLANTDB_DATA) {
+  assertOutsideGit(process.env.PLANTDB_DATA);
+  assertOutsideGit(outDir);
+}
 
 export default defineConfig({
+  outDir,
   site: 'https://numtip.github.io',
   base: '/PlantDb',
   trailingSlash: 'always',

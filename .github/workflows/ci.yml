@@ -28,6 +28,9 @@ jobs:
       - name: Type + template check
         run: npx astro check
 
+      - name: Legacy-value transform tests (sanitiser, markers; synthetic input)
+        run: node scripts/c6/test-transform.mjs
+
       - name: TH/EN dictionary parity
         run: node --experimental-strip-types scripts/test-i18n.mjs
 

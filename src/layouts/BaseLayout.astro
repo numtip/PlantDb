@@ -4,6 +4,7 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { localeTags, locales, ogLocales, useTranslations, type Locale } from '../i18n/ui';
 import { absoluteUrl, localePath, stripLocale } from '../i18n/urls';
+import { isStaging } from '../data/catalog';
 
 interface Props {
   locale: Locale;
@@ -33,6 +34,7 @@ const ogImage = null; // no unapproved media is published; og:image intentionall
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex, follow" /> : null}
+    {isStaging ? <meta name="robots" content="noindex, nofollow" data-staging /> : null}
     {canonical ? <link rel="canonical" href={canonical} /> : null}
     {noindex ? null : locales.map((l) => (
       <link rel="alternate" hreflang={localeTags[l]} href={absoluteUrl(l, rest)} />
@@ -58,6 +60,7 @@ const ogImage = null; // no unapproved media is published; og:image intentionall
   <body class={bodyClass}>
     <a class="skip-link" href="#main">{t.a11y.skipToContent}</a>
     <Header locale={locale} pathname={pathname} fallbackToHome={noindex} />
+    {isStaging ? <p class="staging-banner" role="note">{t.staging.banner}</p> : null}
     <main id="main" tabindex="-1">
       <slot />
     </main>
@@ -85,3 +88,7 @@ const ogImage = null; // no unapproved media is published; og:image intentionall
     </script>
   </body>
 </html>
+
+<style>
+  .staging-banner { margin: 0; max-width: none; padding: 0.45rem 1rem; text-align: center; font-size: var(--step--1); font-weight: 600; background: var(--forest); color: var(--ivory); }
+</style>

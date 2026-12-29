@@ -14,14 +14,19 @@
     "test:search": "node scripts/test-search.mjs",
     "qa": "node scripts/qa-site.mjs",
     "lighthouse": "node scripts/lighthouse.mjs",
-    "shots": "bash scripts/shots.sh"
+    "shots": "bash scripts/shots.sh",
+    "staging": "bash scripts/c6/staging.sh",
+    "test:transform": "node scripts/c6/test-transform.mjs"
   },
   "dependencies": {
     "astro": "^5.0.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
+    "entities": "^9.0.0",
+    "htmlparser2": "^12.0.0",
     "lighthouse": "^13.5.0",
+    "sanitize-html": "^2.19.0",
     "typescript": "^5.9.3"
   }
 }

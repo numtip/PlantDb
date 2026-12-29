@@ -14,6 +14,7 @@
  */
 import { makeLocalized, type LocalizedText } from '../i18n/localized-content';
 import type { Locale } from '../i18n/ui';
+import { loadStagingData, type DetailSection } from './staging';
 
 export type ItemKind = 'plant' | 'animal' | 'research';
 
@@ -25,7 +26,7 @@ export type Category = {
   name: LocalizedText;
 };
 
-export type DemoItem = {
+export type CatalogItem = {
   /** stable identity — mirrors legacy item id in the C4 schema */
   legacyId: number;
   slug: string;
@@ -47,11 +48,19 @@ export type DemoItem = {
   media: { legacyPath: string | null; published: false };
   publication: { state: 'published' | 'unpublished' };
   provenance: {
-    source: 'demo-fixture';
-    contentStatus: 'demo-placeholder';
+    /** 'demo-fixture' or 'legacy:item:<id>' */
+    source: string;
+    contentStatus: 'demo-placeholder' | 'source';
     reviewed: false;
     note: string;
   };
+  /* ---- migrated records only ---- */
+  /** the legacy record title, exactly as stored */
+  recordName?: { value: string; locale: Locale };
+  /** extra client-side search text */
+  searchText?: string;
+  /** every mapped field, sanitised at export time */
+  detail?: { sections: DetailSection[] };
 };
 
 const L = (th: string | null, en: string | null, provenance: string): LocalizedText => {
@@ -61,7 +70,7 @@ const L = (th: string | null, en: string | null, provenance: string): LocalizedT
   return out;
 };
 
-export const categories: Category[] = [
+const demoCategories: Category[] = [
   { id: 1, slug: 'horticulture', kind: 'plant', parentSlug: null, name: L('พันธุ์ไม้สวน', 'Horticulture', 'demo:category:1') },
   { id: 2, slug: 'flower', kind: 'plant', parentSlug: 'horticulture', name: L('ไม้ดอกไม้ประดับ', 'Ornamentals', 'demo:category:2') },
   { id: 3, slug: 'orchid', kind: 'plant', parentSlug: 'flower', name: L('กล้วยไม้', 'Orchids', 'demo:category:3') },
@@ -76,7 +85,7 @@ export const categories: Category[] = [
   { id: 12, slug: 'breeding', kind: 'research', parentSlug: null, name: L('โครงการปรับปรุงพันธุ์', 'Breeding programmes', 'demo:category:12') },
 ];
 
-export const items: DemoItem[] = [
+const demoItems: CatalogItem[] = [
   {
     legacyId: 901, slug: 'rice-oryza', kind: 'plant', categorySlug: 'rice',
     scientificName: 'Oryza sativa L.', family: 'Poaceae', tags: [' cereals', 'irrigated', 'staple'],
@@ -312,6 +321,15 @@ export const items: DemoItem[] = [
   },
 ];
 
+/* ---------------- data source: synthetic fixtures unless a private export is supplied -------- */
+
+const staging = loadStagingData();
+export const isStaging = staging !== null;
+export const stagingAbout = staging?.about ?? null;
+export const snapshotDate = staging?.meta.snapshotDate ?? '';
+export const categories: Category[] = staging?.categories ?? demoCategories;
+export const items: CatalogItem[] = staging?.items ?? demoItems;
+
 /* ---------------- derived helpers (single source of truth for the UI) ---------------- */
 
 export const kinds: readonly ItemKind[] = ['plant', 'animal', 'research'] as const;
@@ -344,12 +362,12 @@ export function categorySubtree(slug: string): string[] {
   return out;
 }
 
-export function itemsInCategoryTree(slug: string): DemoItem[] {
+export function itemsInCategoryTree(slug: string): CatalogItem[] {
   const slugs = new Set(categorySubtree(slug));
   return publishedItems.filter((i) => slugs.has(i.categorySlug));
 }
 
-export function itemsOfKind(kind: ItemKind): DemoItem[] {
+export function itemsOfKind(kind: ItemKind): CatalogItem[] {
   return publishedItems.filter((i) => i.kind === kind);
 }
 
@@ -358,13 +376,15 @@ export function rootCategories(kind: ItemKind): Category[] {
   return categories.filter((c) => c.parentSlug === null && inKind.has(c.slug));
 }
 
-export function relatedItems(item: DemoItem, limit = 3): DemoItem[] {
-  return publishedItems
-    .filter((i) => i.slug !== item.slug && (i.kind === item.kind || i.categorySlug === item.categorySlug))
-    .slice(0, limit);
+export function relatedItems(item: CatalogItem, limit = 3): CatalogItem[] {
+  // same category first, then the rest of the collection
+  const others = publishedItems.filter((i) => i.slug !== item.slug);
+  const sameCategory = others.filter((i) => i.categorySlug === item.categorySlug);
+  const sameKind = others.filter((i) => i.kind === item.kind && i.categorySlug !== item.categorySlug);
+  return [...sameCategory, ...sameKind].slice(0, limit);
 }
 
-export function itemBySlug(slug: string): DemoItem | undefined {
+export function itemBySlug(slug: string): CatalogItem | undefined {
   return publishedItems.find((i) => i.slug === slug);
 }
 

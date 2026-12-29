@@ -2,7 +2,7 @@
 import { resolveLocalized } from '../i18n/localized-content';
 import { interpolate, useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import { categoryPath, itemsInCategoryTree, type Category } from '../data/catalog';
+import { categoryBySlug, categoryPath, itemsInCategoryTree, type Category } from '../data/catalog';
 
 interface Props { category: Category; locale: Locale; }
 const { category, locale } = Astro.props;
@@ -12,7 +12,9 @@ const count = itemsInCategoryTree(category.slug).length;
 // research has no category pages (the legacy collection had none either) — link to the index
 const seg = category.kind === 'plant' ? 'plants' : category.kind === 'animal' ? 'animals' : null;
 const href = seg ? localePath(locale, `${seg}/category/${category.slug}`) : localePath(locale, 'research');
-const trail = categoryPath(category.slug).slice(0, -1);
+const trail = categoryPath(category.slug)
+  .slice(0, -1)
+  .map((slug) => resolveLocalized(categoryBySlug(slug)?.name, locale)?.text ?? slug);
 ---
 
 <a class="cat-card" href={href}>

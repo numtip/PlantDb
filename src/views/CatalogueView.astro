@@ -5,7 +5,7 @@ import Breadcrumbs from '../components/Breadcrumbs.astro';
 import type { Crumb } from '../lib/types';
 import { interpolate, useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import { categories, categoryPath, childCategories, itemsInCategoryTree, itemsOfKind, type ItemKind, type Category } from '../data/catalog';
+import { categories, categoryPath, childCategories, isStaging, itemsInCategoryTree, itemsOfKind, type ItemKind, type Category } from '../data/catalog';
 import { resolveLocalized } from '../i18n/localized-content';
 
 interface Props { locale: Locale; kind: ItemKind; categorySlug?: string; }
@@ -45,6 +45,7 @@ const lead = cat ? collection.lead : collection.lead;
         <p class="eyebrow">{t.labels.catalogue}</p>
         <h1>{title}</h1>
         <p class="lead">{lead}</p>
+        {isStaging && locale === 'en' ? <p><span class="badge">⚠︎ {t.staging.categoryNote}</span></p> : null}
         <p class="cat-hero__count">{interpolate(t.labels.itemCount, { count: scoped.length })}</p>
       </div>
       {subs.length ? (

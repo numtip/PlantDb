@@ -6,9 +6,10 @@
  */
 import ItemCard from './ItemCard.astro';
 import States from './States.astro';
+import PlateSymbols from './PlateSymbols.astro';
 import { useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import { categories, publishedItems, type ItemKind } from '../data/catalog';
+import { categories, categoryPath, publishedItems, type ItemKind } from '../data/catalog';
 import { resolveLocalized } from '../i18n/localized-content';
 
 interface Props {
@@ -20,7 +21,12 @@ interface Props {
 const { locale, kind, initialCategory } = Astro.props;
 const t = useTranslations(locale);
 
-const scoped = kind ? publishedItems.filter((i) => i.kind === kind) : publishedItems;
+// rendered in the default (name) order so the client script has nothing to move on load
+const sortName = (i: (typeof publishedItems)[number]) => (resolveLocalized(i.name, locale)?.text ?? i.slug).toLowerCase();
+const scoped = publishedItems
+  .filter((i) => !kind || i.kind === kind)
+  .sort((a, b) => sortName(a).localeCompare(sortName(b), 'th'));
+const compact = scoped.length > 24;
 const kindCategories = categories.filter((c) => (kind ? c.kind === kind : true));
 
 const labels = {
@@ -86,9 +92,11 @@ const labels = {
 
   <p class="explorer__count" data-explorer-count aria-live="polite"></p>
 
+  {compact ? <PlateSymbols /> : null}
+
   <div class="grid-auto" data-explorer-grid aria-label={labels.ariaResults}>
     {scoped.map((item) => (
-      <div class="explorer__slot" data-slug={item.slug} data-name={resolveLocalized(item.name, locale)?.text ?? item.slug} data-scientific={item.scientificName} data-category={item.categorySlug} data-haystack={[
+      <div class="explorer__slot" data-slug={item.slug} data-name={resolveLocalized(item.name, locale)?.text ?? item.slug} data-scientific={item.scientificName} data-category={categoryPath(item.categorySlug).join(' ')} data-haystack={[
         item.name.th?.value,
         item.name.en?.value,
         item.commonName.th?.value,
@@ -96,10 +104,11 @@ const labels = {
         item.scientificName,
         item.family,
         item.tags.join(' '),
+        item.searchText,
       ]
         .filter(Boolean)
         .join(' ')}>
-        <ItemCard item={item} locale={locale} headingLevel={2} />
+        <ItemCard item={item} locale={locale} headingLevel={2} compact={compact} />
       </div>
     ))}
   </div>
@@ -109,7 +118,7 @@ const labels = {
   </div>
 </section>
 
-<script type="application/json" id="explorer-labels" set:html={JSON.stringify(labels)}></script>
+<script type="application/json" id="explorer-labels" set:html={JSON.stringify(labels).replace(/</g, '\\u003c')}></script>
 
 <script>
   type Labels = {
@@ -167,11 +176,14 @@ const labels = {
         sortKey === 'scientific' ? a.scientific.localeCompare(b.scientific, 'th') : a.name.localeCompare(b.name, 'th'));
       ordered.forEach((doc) => {
         const matchesText = terms.every((tm) => doc.haystack.includes(tm));
-        const matchesCat = !cat || doc.category === cat;
+        const matchesCat = !cat || doc.category.split(' ').includes(cat);
         const show = matchesText && matchesCat;
         doc.el.hidden = !show;
         if (show) visible += 1;
-        grid.appendChild(doc.el);
+      });
+      // move only the cards that are out of place
+      ordered.forEach((doc, i) => {
+        if (grid.children[i] !== doc.el) grid.insertBefore(doc.el, grid.children[i] ?? null);
       });
 
       count.textContent = labels.count.replace('{count}', String(visible));
@@ -243,6 +255,8 @@ const labels = {
   .explorer__count { color: var(--ink-soft); font-size: var(--step--1); margin-block-end: var(--space-s); }
   .explorer__slot[hidden] { display: none; }
   .explorer__slot { display: flex; flex-direction: column; }
+  /* long catalogues: skip layout and paint of off-screen cards (margin keeps the hover lift unclipped) */
+  .explorer__slot { content-visibility: auto; contain-intrinsic-size: auto 30rem; overflow-clip-margin: 2rem; }
   .explorer__slot > :global(*) { flex: 1; }
   .explorer__empty { margin-block-start: var(--space-m); }
 </style>

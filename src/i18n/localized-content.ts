@@ -35,7 +35,7 @@ export type ResolvedText = {
   text: string;
   /** true when the shown text is not in the requested locale */
   isFallback: boolean;
-  /** true when the shown text has not been human-reviewed */
+  /** true when the shown text is synthetic demo copy (legacy source text is real content) */
   isUnreviewed: boolean;
   shownLocale: Locale;
 };
@@ -61,7 +61,7 @@ export function resolveLocalized(
     return {
       text: exact.value,
       isFallback: false,
-      isUnreviewed: exact.reviewStatus !== 'approved',
+      isUnreviewed: exact.reviewStatus === 'demo-placeholder',
       shownLocale: requested,
     };
   }
@@ -72,7 +72,7 @@ export function resolveLocalized(
     return {
       text: source.value,
       isFallback: source.locale !== requested,
-      isUnreviewed: source.reviewStatus !== 'approved',
+      isUnreviewed: source.reviewStatus === 'demo-placeholder',
       shownLocale: source.locale,
     };
   }
@@ -82,7 +82,7 @@ export function resolveLocalized(
     return {
       text: candidate.value,
       isFallback: candidate.locale !== requested,
-      isUnreviewed: candidate.reviewStatus !== 'approved',
+      isUnreviewed: candidate.reviewStatus === 'demo-placeholder',
       shownLocale: candidate.locale,
     };
   }

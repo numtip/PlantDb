@@ -1,11 +1,15 @@
 ---
-import { useTranslations, type Locale } from '../i18n/ui';
+import { interpolate, useTranslations, type Locale } from '../i18n/ui';
+import { isStaging, snapshotDate } from '../data/catalog';
 import { localePath } from '../i18n/urls';
 
 interface Props { locale: Locale; }
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 const year = new Date().getFullYear();
+const copy = isStaging
+  ? { title: t.staging.footerTitle, note: t.staging.footerNote, rights: t.staging.rights, provenance: interpolate(t.staging.footerProvenance, { date: snapshotDate }) }
+  : t.footer;
 
 const explore = [
   { href: localePath(locale, 'plants'), label: t.nav.plants },
@@ -24,8 +28,8 @@ const about = [
     <div class="footer__grid">
       <div>
         <p class="eyebrow">{t.meta.siteShort}</p>
-        <h2 class="footer__title">{t.footer.title}</h2>
-        <p class="footer__note">{t.footer.note}</p>
+        <h2 class="footer__title">{copy.title}</h2>
+        <p class="footer__note">{copy.note}</p>
       </div>
       <nav aria-label={t.footer.sectionExplore}>
         <h3 class="footer__h">{t.footer.sectionExplore}</h3>
@@ -41,12 +45,12 @@ const about = [
       </nav>
       <div>
         <h3 class="footer__h">{t.footer.sectionLegal}</h3>
-        <p class="footer__note">{t.footer.provenance}</p>
+        <p class="footer__note">{copy.provenance}</p>
       </div>
     </div>
     <hr class="rule" />
     <div class="footer__base">
-      <p>© {year} {t.footer.rights}</p>
+      <p>© {year} {copy.rights}</p>
       <p class="footer__locale" lang={locale}>{t.meta.siteName}</p>
     </div>
   </div>

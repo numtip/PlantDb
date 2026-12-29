@@ -1,43 +1,64 @@
 ---
-import { useTranslations, type Locale } from '../i18n/ui';
+import { interpolate, useTranslations, type Locale } from '../i18n/ui';
+import { snapshotDate, stagingAbout } from '../data/catalog';
 import { localePath } from '../i18n/urls';
 
 interface Props { locale: Locale; }
 const { locale } = Astro.props;
 const t = useTranslations(locale);
+const aboutFallback = stagingAbout !== null && stagingAbout.lang !== 'und' && stagingAbout.lang !== locale;
 ---
 
 <section class="about-hero">
   <div class="shell shell--wide">
     <p class="eyebrow">{t.labels.catalogue}</p>
     <h1>{t.labels.aboutProject}</h1>
-    <p class="lead">{t.about.lead}</p>
+    <p class="lead">{stagingAbout ? t.staging.aboutLead : t.about.lead}</p>
   </div>
 </section>
 
-<section class="section">
-  <div class="shell shell--wide about-grid">
-    <article class="panel reveal">
-      <h2>{t.about.sectionProject}</h2>
-      <p>{t.about.bodyNote}</p>
-      <p>{t.footer.note}</p>
-    </article>
-    <article class="panel reveal" id="data">
-      <h2>{t.about.sectionData}</h2>
-      <p>{t.footer.provenance}</p>
-      <ul class="about-list">
-        <li>{t.labels.demoContent}</li>
-        <li>{t.labels.originalLanguage}</li>
-        <li>{t.about.bodyNote}</li>
-      </ul>
-    </article>
-    <article class="panel panel--accent reveal">
-      <h2>{t.about.sectionPublish}</h2>
-      <p>{t.hero.lead}</p>
-      <p><a class="btn btn--ghost" href={localePath(locale, 'search')}>{t.nav.search}</a></p>
-    </article>
-  </div>
-</section>
+{stagingAbout ? (
+  <section class="section">
+    <div class="shell shell--wide about-grid">
+      <article class="panel reveal">
+        <h2>{t.about.sectionProject}</h2>
+        {aboutFallback ? <p><span class="badge">⚠︎ {t.labels.originalLanguage}</span></p> : null}
+        <div data-legacy lang={stagingAbout.lang === 'und' ? undefined : stagingAbout.lang} set:html={stagingAbout.html} />
+      </article>
+      <article class="panel reveal" id="data">
+        <h2>{t.about.sectionData}</h2>
+        <p>{t.staging.aboutData}</p>
+        <p>{interpolate(t.staging.footerProvenance, { date: snapshotDate })}</p>
+        <p><code>{stagingAbout.provenance}</code></p>
+        <p><a class="btn btn--ghost" href={localePath(locale, 'search')}>{t.nav.search}</a></p>
+      </article>
+    </div>
+  </section>
+) : (
+  <section class="section">
+    <div class="shell shell--wide about-grid">
+      <article class="panel reveal">
+        <h2>{t.about.sectionProject}</h2>
+        <p>{t.about.bodyNote}</p>
+        <p>{t.footer.note}</p>
+      </article>
+      <article class="panel reveal" id="data">
+        <h2>{t.about.sectionData}</h2>
+        <p>{t.footer.provenance}</p>
+        <ul class="about-list">
+          <li>{t.labels.demoContent}</li>
+          <li>{t.labels.originalLanguage}</li>
+          <li>{t.about.bodyNote}</li>
+        </ul>
+      </article>
+      <article class="panel panel--accent reveal">
+        <h2>{t.about.sectionPublish}</h2>
+        <p>{t.hero.lead}</p>
+        <p><a class="btn btn--ghost" href={localePath(locale, 'search')}>{t.nav.search}</a></p>
+      </article>
+    </div>
+  </section>
+)}
 
 <style>
   .about-hero { padding-block: var(--space-xl) var(--space-l); border-block-end: 1px solid var(--line); background: linear-gradient(180deg, var(--ivory-warm), var(--ivory)); }

@@ -1,0 +1,74 @@
+---
+/**
+ * Every mapped field of a migrated record. HTML in `entries` was sanitised at export time
+ * (scripts/c6/lib/transform.mjs); this component is the only place it is injected.
+ */
+import { useTranslations, type Locale } from '../i18n/ui';
+import type { DetailRow, DetailSection } from '../data/staging';
+
+interface Props { locale: Locale; sections: DetailSection[]; }
+const { locale, sections } = Astro.props;
+const t = useTranslations(locale);
+
+const headings: Record<string, string> = {
+  classification: t.detail.taxonomy,
+  abstract: t.detail.abstract,
+  characteristics: t.detail.characteristics,
+  origin: t.detail.origin,
+  people: t.detail.people,
+  notes: t.detail.notes,
+};
+const labels = t.fields as Record<string, string>;
+const languageName = { th: t.labels.langThai, en: t.labels.langEnglish };
+/** rows whose label already states the language */
+const identifiers = new Set(['varietyNameTh', 'varietyNameEn', 'titleTh', 'titleEn']);
+
+function view(row: DetailRow) {
+  const own = row.entries.filter((e) => e.lang === locale);
+  const entries = row.paired && own.length ? own : row.entries;
+  // marked only when nothing in the row is readable in the requested language
+  const fallback = !identifiers.has(row.key) && !entries.some((e) => e.lang === locale || e.lang === 'und');
+  return { entries, fallback };
+}
+---
+
+{sections.map((section) => (
+  <section class="panel reveal" aria-labelledby={`s-${section.key}`}>
+    <h2 id={`s-${section.key}`}>{headings[section.key]}</h2>
+    <dl class="kv">
+      {section.rows.map((row) => {
+        const { entries, fallback } = view(row);
+        return (
+          <div class="kv__row">
+            <dt>
+              {labels[row.key]}
+              {fallback && entries[0] && entries[0].lang !== 'und' ? (
+                <span class="lang-tag" title={t.labels.originalLanguage}>
+                  ⚠︎ {languageName[entries[0].lang]}<span class="visually-hidden"> — {t.labels.originalLanguage}</span>
+                </span>
+              ) : null}
+            </dt>
+            <dd data-field={row.key}>
+              {entries.map((e) => (
+                <div
+                  class:list={['record-value', row.key === 'scientificName' && !e.html.includes('<em>') && 'scientific']}
+                  lang={e.lang === 'und' ? undefined : e.lang}
+                  data-legacy
+                  set:html={e.html}
+                />
+              ))}
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  </section>
+))}
+
+<style>
+  .lang-tag { margin-inline-start: 0.6rem; font-size: 0.72rem; color: var(--bronze-ink); text-transform: none; letter-spacing: 0; }
+  .record-value { overflow-wrap: anywhere; }
+  .record-value + .record-value { margin-block-start: 0.5rem; }
+  .record-value :global(p) { margin-block: 0 0.6rem; }
+  .record-value :global(p:last-child) { margin-block-end: 0; }
+</style>

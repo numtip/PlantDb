@@ -3,16 +3,17 @@ import BotanicalPlate from './BotanicalPlate.astro';
 import { resolveLocalized } from '../i18n/localized-content';
 import { useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import type { DemoItem } from '../data/catalog';
+import type { CatalogItem } from '../data/catalog';
 
 interface Props {
-  item: DemoItem;
+  item: CatalogItem;
   locale: Locale;
   categoryLabel?: string;
   /** heading level: h3 under a section heading (home), h2 in catalogue/search grids */
   headingLevel?: 2 | 3;
+  compact?: boolean;
 }
-const { item, locale, categoryLabel, headingLevel = 3 } = Astro.props;
+const { item, locale, categoryLabel, headingLevel = 3, compact } = Astro.props;
 const Heading = `h${headingLevel}` as 'h2' | 'h3';
 const t = useTranslations(locale);
 
@@ -26,7 +27,7 @@ const altText = t.a11y.imageOf.replace('{name}', name?.text ?? item.slug);
 
 <article class="card item-card reveal">
   <a class="item-card__link" href={href} aria-label={`${name?.text ?? item.slug} — ${t.labels.viewDetail}`}>
-    <BotanicalPlate seed={item.slug} label={altText} tone={item.kind === 'plant' ? 'sage' : item.kind === 'animal' ? 'bronze' : 'forest'} />
+    <BotanicalPlate compact={compact} seed={item.slug} label={altText} tone={item.kind === 'plant' ? 'sage' : item.kind === 'animal' ? 'bronze' : 'forest'} />
   </a>
   <div class="card__body">
     <p class="card__meta">
@@ -35,7 +36,7 @@ const altText = t.a11y.imageOf.replace('{name}', name?.text ?? item.slug);
     </p>
     <Heading class="card__title"><a href={href}>{name?.text ?? item.slug}</a></Heading>
     {fallback ? <p class="item-card__fallback">⚠︎ {t.labels.originalLanguage}</p> : null}
-    <p class="scientific" lang="la">{item.scientificName}</p>
+    {item.scientificName !== '—' ? <p class="scientific" lang={/[\u0E00-\u0E7F]/.test(item.scientificName) ? 'th' : 'la'}>{item.scientificName}</p> : null}
     {common && common.text !== name?.text ? <p class="card__meta">{common.text}</p> : null}
     <p class="item-card__cta"><a href={href}>{t.labels.viewDetail} →</a></p>
   </div>

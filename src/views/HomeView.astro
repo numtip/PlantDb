@@ -152,7 +152,7 @@ const animals = itemsOfKind('animal');
         <article class="research-card reveal">
           <h3><a href={localePath(locale, `research/${item.slug}`)}>{itemName?.text}</a></h3>
           <p class="scientific" lang="la">{item.scientificName !== '—' ? item.scientificName : ''}</p>
-          <p>{itemSummary?.text}</p>
+          {itemSummary ? <p>{itemSummary.text}</p> : null}
           <p class="research-card__cta"><a href={localePath(locale, `research/${item.slug}`)}>{t.labels.viewDetail} →</a></p>
         </article>
         );
