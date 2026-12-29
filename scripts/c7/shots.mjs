@@ -47,8 +47,8 @@ async function worker() {
     const response = await page.goto(url, { waitUntil: 'networkidle0', timeout: 45000 });
     await page.evaluate(async () => { // trigger lazy images, then return to the top
       document.querySelectorAll('.reveal').forEach((n) => n.classList.add('is-in'));
-      for (let y = 0; y < Math.min(document.body.scrollHeight, 9000); y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 25)); }
-      scrollTo(0, 0);
+      for (let y = 0; y < Math.min(document.body.scrollHeight, 9000); y += 700) { scrollTo({ top: y, behavior: 'instant' }); await new Promise((r) => setTimeout(r, 25)); }
+      scrollTo({ top: 0, behavior: 'instant' });
       await document.fonts.ready;
       await new Promise((r) => setTimeout(r, 60));
       const inView = [...document.images].filter((i) => { const b = i.getBoundingClientRect(); return i.currentSrc && b.width && b.top < innerHeight * 1.5; });

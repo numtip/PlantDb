@@ -12,6 +12,7 @@ img, svg { max-width: 100%; height: auto; display: block; }
 a { color: var(--leaf); text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 a:hover { color: var(--orchid); }
 :is(a, button, input, select, summary, [tabindex]):focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; border-radius: var(--control); }
+main:focus { outline: none; } /* receives focus from the skip link and back-to-top, but is not a control */
 .on-dark :is(a, button, input, summary):focus-visible { outline-color: var(--pollen); }
 
 h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 600; line-height: 1.2; letter-spacing: -0.012em; color: var(--ink); margin: 0; text-wrap: balance; overflow-wrap: break-word; }
@@ -65,5 +66,5 @@ button.chip[aria-pressed='true'] { background: var(--leaf); border-color: var(--
 .skip-link:focus { inset-block-start: 0.5rem; color: #fff; }
 
 @media print {
-  .site-header, .site-footer, .staging-banner, .explorer__tools, .related { display: none !important; }
+  .site-header, .site-footer, .staging-banner, .to-top, .explorer__tools, .related { display: none !important; }
 }

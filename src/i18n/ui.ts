@@ -22,7 +22,7 @@ export const ogLocales: Record<Locale, string> = { th: 'th_TH', en: 'en_US' };
 export const dictionaries = {
   th: {
     meta: {
-      siteName: 'ฐานข้อมูลพันธุ์พืชและพันธุ์สัตว์ มหาวิทยาลัยแม่โจ้',
+      siteName: 'ฐานข้อมูลพันธุ์พืชและพันธุ์สัตว์ : มหาวิทยาลัยแม่โจ้', // owner's exact wording
       siteShort: 'PlantDb',
       university: 'มหาวิทยาลัยแม่โจ้',
       collectionName: 'ฐานข้อมูลพันธุ์พืชและพันธุ์สัตว์',
@@ -146,6 +146,8 @@ export const dictionaries = {
     },
     a11y: {
       skipToContent: 'ข้ามไปยังเนื้อหาหลัก',
+      logo: 'ตรามหาวิทยาลัยแม่โจ้',
+      backToTop: 'กลับขึ้นด้านบน',
       mainNav: 'เมนูหลัก',
       breadcrumbNav: 'เส้นทางนำทาง',
       searchForm: 'แบบฟอร์มค้นหา',
@@ -204,6 +206,7 @@ export const dictionaries = {
       banner: 'ระบบทดสอบภายใน — ข้อมูลที่ย้ายมาจากระบบเดิม ยังไม่เผยแพร่',
       footerTitle: 'PlantDb — ระบบทดสอบภายใน',
       footerNote: 'ตัวอย่างภายในสำหรับตรวจรับข้อมูลที่ย้ายมา ยังไม่เปิดใช้งานจริง',
+      releaseNote: 'พันธุ์พืช พันธุ์สัตว์ และงานวิจัยปรับปรุงพันธุ์ของมหาวิทยาลัยแม่โจ้ พร้อมภาพถ่ายต้นฉบับ',
       footerProvenance: 'ข้อมูลต้นทาง: สแนปช็อตฐานข้อมูลเดิม ณ วันที่ {date}',
       rights: 'มหาวิทยาลัยแม่โจ้ · สำหรับตรวจรับภายใน',
       mediaPending: 'รายการนี้ไม่มีภาพในระบบเดิม',
@@ -231,10 +234,10 @@ export const dictionaries = {
 
   en: {
     meta: {
-      siteName: 'Plant and Animal Variety Database, Maejo University',
+      siteName: 'Plant and Animal Varieties Database: Maejo University', // owner's exact wording
       siteShort: 'PlantDb',
       university: 'Maejo University',
-      collectionName: 'Plant and Animal Variety Database',
+      collectionName: 'Plant and Animal Varieties Database',
       locale: 'en',
     },
     nav: {
@@ -355,6 +358,8 @@ export const dictionaries = {
     },
     a11y: {
       skipToContent: 'Skip to main content',
+      logo: 'Maejo University seal',
+      backToTop: 'Back to top',
       mainNav: 'Main navigation',
       breadcrumbNav: 'Breadcrumb',
       searchForm: 'Search form',
@@ -413,6 +418,7 @@ export const dictionaries = {
       banner: 'Internal staging — data migrated from the legacy system, not published',
       footerTitle: 'PlantDb — internal staging',
       footerNote: 'Internal preview for reviewing the migrated records. The site is not live.',
+      releaseNote: 'Plant varieties, animal breeds and breeding research of Maejo University, with original photographs.',
       footerProvenance: 'Source: legacy database snapshot of {date}',
       rights: 'Maejo University · internal review',
       mediaPending: 'The legacy system has no photograph for this record.',

@@ -16,6 +16,10 @@ import { C3, G2, STAGING } from './config.mjs';
 const dist = resolve(process.argv[2] ?? '');
 if (!existsSync(join(dist, 'index.html'))) { console.error('usage: qa-real.mjs <dist-dir>'); process.exit(2); }
 const browser = !process.argv.includes('--no-browser');
+const SITE = (process.env.PLANTDB_SITE ?? 'https://numtip.github.io').replace(/\/$/, '');
+const BASE = process.env.PLANTDB_BASE ?? '/PlantDb';
+/** a release build must carry no staging marks; a preview must carry them all */
+const PUBLIC = process.env.PLANTDB_PUBLIC === '1';
 // where the photographs and translation files live, even when reports go elsewhere (mutation test)
 const STAGING_SOURCE = process.env.PLANTDB_CONTENT_DIR ?? STAGING;
 
@@ -330,7 +334,7 @@ const namesOf = (item, locale) => {
           if (/^\s*(javascript|data|vbscript):/i.test(value) && (name === 'href' || name === 'src')) failures.push(`${path}: unsafe ${name} on <${tag}>`);
         }
         if (['iframe', 'object', 'embed', 'base'].includes(tag)) failures.push(`${path}: <${tag}> present`);
-        if (tag === 'img' && (depth > 0 || !(/^\/PlantDb\/media\/[0-9a-f]{16}-\d+\.webp$/.test(attrs.src ?? '') || 'data-viewer-img' in attrs))) failures.push(`${path}: image from an unexpected source`);
+        if (tag === 'img' && (depth > 0 || !(new RegExp(`^${BASE}/media/[0-9a-f]{16}-\\d+\\.webp$`).test(attrs.src ?? '') || new RegExp(`^${BASE}/logorae-\\d+\\.webp$`).test(attrs.src ?? '') || 'data-viewer-img' in attrs))) failures.push(`${path}: image from an unexpected source`);
         if (depth > 0) {
           depth += tag === 'br' ? 0 : 1;
           if (!allowed.has(tag)) failures.push(`${path}: <${tag}> inside legacy content`);
@@ -367,7 +371,7 @@ const namesOf = (item, locale) => {
     if (!file.endsWith('.html')) continue;
     for (const m of raw.matchAll(/href="(https?:\/\/[^"]+)"/g)) {
       const url = decodeHTML(m[1]);
-      if (!url.startsWith('https://numtip.github.io') && !sourceAll.includes(url.replace(/\/$/, ''))) failures.push(`${relative(dist, file)}: link not found in source`);
+      if (!url.startsWith(SITE) && !sourceAll.includes(url.replace(/\/$/, ''))) failures.push(`${relative(dist, file)}: link not found in source`);
     }
   }
   check('no-leaks', failures, `${paths.length} legacy media paths absent; external links only if present in the source text`);
@@ -448,7 +452,11 @@ const browsable = g2cats.filter((c) => c.application_id !== 3);
   });
   for (const [path, html] of pages) {
     if (/demo-fixture|demo:item:|ข้อมูลตัวอย่างเพื่อการออกแบบ|Demo content for design review|design preview/.test(html)) failures.push(`${path}: demo wording on real data`);
-    if (!html.includes('class="staging-banner"') || !/content="noindex, nofollow"/.test(html)) failures.push(`${path}: missing staging banner or noindex`);
+    const marked = html.includes('class="staging-banner"') && /content="noindex, nofollow"/.test(html);
+    if (PUBLIC ? /staging-banner|data-staging|noindex, nofollow|ระบบทดสอบภายใน|Internal (staging|preview)/.test(html) : !marked) failures.push(`${path}: ${PUBLIC ? 'staging marks in a release build' : 'missing staging banner or noindex'}`);
+    const wanted = path.startsWith('/en/') ? 'Plant and Animal Varieties Database: Maejo University' : 'ฐานข้อมูลพันธุ์พืชและพันธุ์สัตว์ : มหาวิทยาลัยแม่โจ้';
+    const brand = elements(domOf(path), (n) => hasClass(n, 'brand__title')).map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+    if (brand.join('|') !== wanted) failures.push(`${path}: header title is not the owner's wording`);
   }
   check('localization-provenance', failures, `lang, fallback badge, provenance id + hash, staging marking on ${pages.size} pages`);
 }
@@ -509,7 +517,7 @@ const browsable = g2cats.filter((c) => c.application_id !== 3);
   const served = new Set(files.filter((f) => /\/media\/[^/]+$/.test(f)).map((f) => f.split('/').at(-1)));
   const allowed = new Set(publicItems.flatMap(photoIds));
   for (const f of served) if (!allowed.has(f.slice(0, 16))) failures.push(`served image ${f} belongs to no public record`);
-  for (const [path, html] of pages) for (const m of html.matchAll(/\/PlantDb\/media\/([0-9a-f]{16}-\d+\.webp)/g)) if (!served.has(m[1])) failures.push(`${path}: image file missing`);
+  for (const [path, html] of pages) for (const m of html.matchAll(/\/media\/([0-9a-f]{16}-\d+\.webp)/g)) if (!served.has(m[1])) failures.push(`${path}: image file missing`);
   const missing = publicItems.filter((i) => !photoIds(i).length).map(id);
   if (missing.length) failures.push(`records without a photograph: ${missing}`);
   check('photographs', failures, `${shown} gallery photographs on record pages match the manifest; ${served.size} image files, none from unpublished records`);
@@ -521,16 +529,17 @@ if (browser) {
   const cache = join(homedir(), '.cache/ms-playwright');
   const chrome = readdirSync(cache).filter((d) => d.startsWith('chromium-')).sort().map((d) => join(cache, d, 'chrome-linux64/chrome')).filter(existsSync).pop();
   const serve = mkdtempSync(join(tmpdir(), 'plantdb-qa-'));
-  symlinkSync(dist, join(serve, 'PlantDb'));
+  mkdirSync(join(serve, BASE, '..'), { recursive: true });
+  symlinkSync(dist, join(serve, BASE));
   const port = 8300 + Math.floor(Math.random() * 500);
   const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1', '--directory', serve], { stdio: 'ignore' });
   let cases = 0;
   try {
     for (let i = 0; i < 50; i += 1) {
-      try { if ((await fetch(`http://127.0.0.1:${port}/PlantDb/`)).ok) break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+      try { if ((await fetch(`http://127.0.0.1:${port}${BASE}/`)).ok) break; } catch { await new Promise((r) => setTimeout(r, 100)); }
     }
     const visible = (path) => {
-      const dom = execFileSync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=5000', '--dump-dom', `http://127.0.0.1:${port}/PlantDb/${path}`],
+      const dom = execFileSync(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=5000', '--dump-dom', `http://127.0.0.1:${port}${BASE}/${path}`],
         { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
       cases += 1;
       return [...dom.matchAll(/<div class="explorer__slot"[^>]*data-slug="([^"]*)"[^>]*>/g)].filter((m) => !/\shidden(=""|\s|>)/.test(m[0])).map((m) => m[1]);

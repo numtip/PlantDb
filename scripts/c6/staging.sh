@@ -11,6 +11,9 @@ STAGING="${PLANTDB_STAGING_DIR:-$HOME/plantdb-c6-staging}"
 PORT="${PLANTDB_PREVIEW_PORT:-4322}"
 UNIT=plantdb-c6-preview
 cd "$REPO"
+# the Node version this project is tested with, kept outside nvm so the machine default never moves
+PATH="$HOME/.local/share/plantdb/node-v$(cat .nvmrc)/bin:$PATH"
+[ "$(node -v)" = "v$(cat .nvmrc)" ] || { echo "needs Node $(cat .nvmrc), found $(node -v): see docs/C8-RELEASE.md"; exit 1; }
 
 preview() {
   systemctl --user is-active --quiet "$UNIT" ||

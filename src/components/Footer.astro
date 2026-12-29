@@ -1,13 +1,13 @@
 ---
 import { interpolate, useTranslations, type Locale } from '../i18n/ui';
-import { isStaging, snapshotDate } from '../data/catalog';
+import { isPreview, isStaging, snapshotDate } from '../data/catalog';
 import { localePath } from '../i18n/urls';
 
 interface Props { locale: Locale; }
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 const copy = isStaging
-  ? { note: t.staging.footerNote, provenance: interpolate(t.staging.footerProvenance, { date: snapshotDate }) }
+  ? { note: isPreview ? t.staging.footerNote : t.staging.releaseNote, provenance: interpolate(t.staging.footerProvenance, { date: snapshotDate }) }
   : t.footer;
 const explore = [
   { href: localePath(locale, 'plants'), label: t.nav.plants },

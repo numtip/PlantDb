@@ -44,5 +44,5 @@ Results are in the staging folder under `reports/`. CI covers the demo build onl
 ## Open
 
 Questions about individual records, photograph rights and names to check are in the private owner report on
-the staging host. Still open from C6: where real data may be hosted, redirects from legacy URLs, an administrator view, and
-the Astro upgrade that clears the `npm audit` findings.
+the staging host. Redirects, dependencies and release
+preparation followed in [C8-RELEASE.md](C8-RELEASE.md).

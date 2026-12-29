@@ -1,6 +1,6 @@
 ---
 import { useTranslations, localeNames, type Locale } from '../i18n/ui';
-import { localePath, switchLocaleHref, isActive } from '../i18n/urls';
+import { BASE, localePath, switchLocaleHref, isActive } from '../i18n/urls';
 
 interface Props { locale: Locale; pathname: string; fallbackToHome?: boolean; }
 const { locale, pathname, fallbackToHome = false } = Astro.props;
@@ -16,13 +16,16 @@ const nav = [
 // error pages have no counterpart in the other language, so the switch goes to that language's home
 const switchHref = fallbackToHome ? localePath(other) : switchLocaleHref(pathname, other);
 const searchHref = localePath(locale, 'search');
+// one line where there is room, otherwise it breaks after the colon
+const at = t.meta.siteName.indexOf(':') + 1;
+const [title, university] = [t.meta.siteName.slice(0, at), t.meta.siteName.slice(at).trim()];
 ---
 
 <header class="site-header" data-header>
   <div class="shell header__inner">
     <a class="brand" href={localePath(locale)}>
-      <strong>{t.meta.siteShort}</strong>
-      <span>{t.meta.university}</span>
+      <img class="brand__logo" src={`${BASE}/logorae-112.webp`} srcset={`${BASE}/logorae-56.webp 1x, ${BASE}/logorae-112.webp 2x, ${BASE}/logorae-168.webp 3x`} width="60" height="56" alt={t.a11y.logo} />
+      <span class="brand__title"><span>{title.split(/(?=และ)/).map((words) => <span class="keep">{words}</span>)}</span>{' '}<span>{university}</span></span>
     </a>
 
     <nav id="primary-nav" class="nav" aria-label={t.a11y.mainNav} data-nav>
@@ -38,7 +41,7 @@ const searchHref = localePath(locale, 'search');
       <span class="header__toollabel">{t.nav.search}</span>
     </a>
     <a class="header__tool header__locale" href={switchHref} hreflang={other} lang={other} data-locale-switch>
-      <span class="visually-hidden" lang={locale}>{t.nav.languageSwitcher}: </span>{localeNames[other]}
+      <span class="visually-hidden"><span lang={locale}>{t.nav.languageSwitcher}: </span>{localeNames[other]}</span><span class="long" aria-hidden="true">{localeNames[other]}</span><span class="short" aria-hidden="true">{other === 'en' ? 'EN' : 'ไทย'}</span>
     </a>
     <button class="header__tool nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" data-nav-toggle>
       <span class="visually-hidden">{t.nav.menu}</span>
@@ -71,10 +74,13 @@ const searchHref = localePath(locale, 'search');
 <style>
   .site-header { position: sticky; top: 0; z-index: 40; background: var(--paper); border-block-end: 1px solid var(--line); }
   .header__inner { display: flex; align-items: center; gap: 0.25rem; min-height: var(--header-h); }
-  .brand { display: inline-flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; margin-inline-end: auto; color: var(--canopy); text-decoration: none; font-family: var(--font-display); line-height: 1.3; }
+  .brand { display: inline-flex; align-items: center; gap: 0.75rem; min-width: 0; min-height: 2.75rem; margin-inline-end: auto; padding-inline-end: var(--space-s); color: var(--canopy); text-decoration: none; font: 600 1.0625rem/1.4 var(--font-display); }
   .brand:hover { color: var(--canopy); }
-  .brand strong { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
-  .brand span { padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--pollen); font-size: 0.9375rem; }
+  .brand__logo { flex: none; width: auto; height: 3.5rem; }
+  .brand__title { min-width: 0; }
+  .brand__title > span { display: inline-block; text-wrap: balance; }
+  .brand__title:lang(th) .keep { display: inline-block; white-space: nowrap; } /* never split a word pair */
+  .header__tool svg { flex: none; }
 
   .nav ul { display: flex; list-style: none; margin: 0; padding: 0; }
   .nav a { display: flex; align-items: center; min-height: var(--header-h); padding-inline: clamp(0.6rem, 1.3vw, 1.15rem); color: var(--ink); font-family: var(--font-display); font-weight: 500; text-decoration: none; box-shadow: inset 0 0 0 var(--leaf); }
@@ -105,5 +111,14 @@ const searchHref = localePath(locale, 'search');
     .nav a[aria-current='page'] { color: var(--pollen); }
     .nav a:focus-visible { outline-color: var(--pollen); }
   }
-  @media (max-width: 30rem) { .brand span { display: none; } .brand { padding-inline-end: 0.5rem; } }
+  @media (max-width: 82rem) { .brand { font-size: 1rem; line-height: 1.35; } }
+  @media (max-width: 61.99rem) { .brand__logo { height: 2.75rem; } }
+  @media (max-width: 30rem) {
+    .brand { gap: 0.5rem; padding-inline-end: 0.25rem; font-size: 0.8125rem; line-height: 1.3; }
+    .header__inner { gap: 0; }
+    .header__tool { padding-inline: 0.5rem; }
+    .header__locale { margin-inline: 0.1rem; }
+    .long { display: none; }
+  }
+  @media (min-width: 30.01rem) { .short { display: none; } }
 </style>

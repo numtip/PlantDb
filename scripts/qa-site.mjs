@@ -23,8 +23,10 @@ const root = new URL('..', import.meta.url).pathname;
 // scripts/c6/qa-real.mjs covers data safety, fallback and third-party rules against the source evidence.
 const STAGING = Boolean(process.env.PLANTDB_DATA);
 const dist = process.env.PLANTDB_OUT_DIR ?? join(root, 'dist');
-const SITE = 'https://numtip.github.io';
-const BASE = '/PlantDb';
+const SITE = (process.env.PLANTDB_SITE ?? 'https://numtip.github.io').replace(/\/$/, '');
+const BASE = process.env.PLANTDB_BASE ?? '/PlantDb';
+/** page address without the base path */
+const inside = (url) => (url.startsWith(BASE) ? url.slice(BASE.length) : url);
 const problems = [];
 const checks = [];
 let assertions = 0;
@@ -185,8 +187,8 @@ if (!STAGING) {
 }
 
 // ---------- 5. route parity ----------
-const thRoutes = new Set(pages.filter((p) => p.locale === 'th' && !p.url.includes('404')).map((p) => p.url.replace(/^\/PlantDb/, '')));
-const enRoutes = new Set(pages.filter((p) => p.locale === 'en' && !p.url.includes('404')).map((p) => p.url.replace(/^\/PlantDb\/en/, '').replace(/^$/, '/')));
+const thRoutes = new Set(pages.filter((p) => p.locale === 'th' && !p.url.includes('404')).map((p) => inside(p.url)));
+const enRoutes = new Set(pages.filter((p) => p.locale === 'en' && !p.url.includes('404')).map((p) => inside(p.url).replace(/^\/en/, '').replace(/^$/, '/')));
 const onlyTh = [...thRoutes].filter((r) => !enRoutes.has(r));
 const onlyEn = [...enRoutes].filter((r) => !thRoutes.has(r));
 if (onlyTh.length === 0 && onlyEn.length === 0) ok('route-parity', `${thRoutes.size} routes exist in both locales`);
@@ -243,7 +245,7 @@ if (!STAGING) {
 }
 
 // ---------- 7. explorer presence ----------
-const cataloguePages = pages.filter((p) => /^\/(en\/)?(plants|animals|research|search)\/$/.test(p.url.replace(/^\/PlantDb/, '')) || p.url.includes('/category/'));
+const cataloguePages = pages.filter((p) => /^\/(en\/)?(plants|animals|research|search)\/$/.test(inside(p.url)) || p.url.includes('/category/'));
 const missingExplorer = cataloguePages.filter((p) => !readFileSync(join(dist, p.file.slice(1)), 'utf8').includes('data-explorer'));
 if (missingExplorer.length === 0) ok('explorer', `${cataloguePages.length} catalogue/search pages expose the search+filter explorer`);
 else bad('explorer', missingExplorer.map((p) => p.file).join(', '));
@@ -268,7 +270,7 @@ else {
   if (badLoc === 0 && missingAlt.length === 0) ok('sitemap', `${locs.length} URLs, all resolvable, all with th/en/x-default alternates`);
   else if (missingAlt.length) bad('sitemap-hreflang', `${missingAlt.length} sitemap entries lack full alternates`);
 
-  const expectedUrls = new Set(pages.filter((p) => !p.noindex).map((p) => p.url.replace(/^\/PlantDb(\/en)?/, ''))).size;
+  const expectedUrls = new Set(pages.filter((p) => !p.noindex).map((p) => inside(p.url).replace(/^\/en(?=\/)/, ''))).size;
   if (locs.length >= expectedUrls) ok('sitemap-coverage', `${locs.length} sitemap URLs ≥ ${expectedUrls} pages`);
   else bad('sitemap-coverage', `${locs.length} sitemap URLs < ${expectedUrls} pages`);
 }

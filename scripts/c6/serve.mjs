@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream';
 import { createGzip } from 'node:zlib';
 import { STAGING } from './config.mjs';
 
+const BASE = process.env.PLANTDB_BASE ?? '/PlantDb';
 const PORT = Number(process.env.PLANTDB_PREVIEW_PORT ?? 4322);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8', '.json': 'application/json' };
 
@@ -20,13 +21,13 @@ createServer((req, res) => {
   catch { res.writeHead(503).end('no release is deployed'); return; }
   let path;
   try { path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400).end(); return; }
-  if (path === '/' || path === '/PlantDb') { res.writeHead(302, { location: '/PlantDb/' }).end(); return; }
-  let file = path.startsWith('/PlantDb/') ? join(root, normalize(path.slice('/PlantDb'.length))) : null;
+  if (path === '/' || path === BASE) { res.writeHead(302, { location: `${BASE}/` }).end(); return; }
+  let file = path.startsWith(`${BASE}/`) ? join(root, normalize(path.slice(BASE.length))) : null;
   if (file && existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   const found = Boolean(file) && file.startsWith(`${root}/`) && existsSync(file);
   if (!found) {
     const english = ['en/404.html', 'en/404/index.html'].map((f) => join(root, f)).find(existsSync);
-    file = path.startsWith('/PlantDb/en/') && english ? english : join(root, '404.html');
+    file = path.startsWith(`${BASE}/en/`) && english ? english : join(root, '404.html');
   }
   const type = TYPES[extname(file)] ?? 'application/octet-stream';
   const gzip = !/octet-stream|webp|woff2/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');

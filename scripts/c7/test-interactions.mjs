@@ -19,13 +19,55 @@ async function session(label, viewport, steps) {
   const page = await browser.newPage();
   await page.setViewport(viewport);
   page.on('pageerror', (e) => say(false, `${label}: script error ${e.message}`));
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) say(false, `${label}: ${m.text().slice(0, 160)}`); });
   const go = (path) => page.goto(`${base}/${path}`, { waitUntil: 'networkidle0' });
   const shown = () => page.$$eval('.explorer__slot', (n) => n.filter((x) => !x.hidden).length);
   try { await steps({ page, go, shown, ok: (c, t) => say(c, `${label}: ${t}`) }); } catch (e) { say(false, `${label}: ${e.message.split('\n')[0]}`); }
   await browser.close();
 }
 
+/** owner requirements C8: exact header title, official logo, back to top */
+async function header({ page, go, ok }) {
+  for (const [path, want] of [['', 'ฐานข้อมูลพันธุ์พืชและพันธุ์สัตว์ : มหาวิทยาลัยแม่โจ้'], ['en/', 'Plant and Animal Varieties Database: Maejo University']]) {
+    await go(path);
+    const got = await page.$eval('.brand__title', (n) => n.textContent.replace(/\s+/g, ' ').trim());
+    ok(got === want, `header title is exactly “${want}”`);
+    const fits = await page.evaluate(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const [header, brand, logo] = [box('.site-header'), box('.brand__title'), box('.brand__logo')];
+      const tools = [...document.querySelectorAll('.site-header .header__tool, .site-header .nav a')].map((n) => n.getBoundingClientRect()).filter((r) => r.width);
+      const img = document.querySelector('.brand__logo');
+      return { loaded: img.naturalWidth > 0, alt: img.alt, ratio: Math.abs(logo.width / logo.height - 1446 / 1342), inside: brand.top >= header.top && brand.bottom <= header.bottom, clear: tools.every((r) => r.left >= brand.right || r.top >= header.bottom) };
+    });
+    ok(fits.loaded && fits.alt && fits.ratio < 0.03, 'logo loads, undistorted, with a text alternative');
+    ok(fits.inside && fits.clear, 'title stays inside the header and clear of the menu');
+  }
+}
+async function toTop({ page, go, ok }) {
+  await go('plants/');
+  const shown = () => page.$eval('[data-to-top]', (n) => getComputedStyle(n).visibility === 'visible');
+  const settle = () => new Promise((r) => setTimeout(r, 350));
+  ok(!await shown(), 'back-to-top is hidden at the top');
+  await page.evaluate(() => scrollTo({ top: 4000, behavior: 'instant' })); await settle();
+  const box = await page.$eval('[data-to-top]', (n) => { const r = n.getBoundingClientRect(); return { w: r.width, h: r.height, right: innerWidth - r.right, bottom: innerHeight - r.bottom, name: n.textContent.trim() }; });
+  ok(await shown() && box.w >= 44 && box.h >= 44 && box.right >= 8 && box.bottom >= 8 && box.name, `back-to-top appears (${Math.round(box.w)}×${Math.round(box.h)} px, named “${box.name}”)`);
+  // smooth: still on the way shortly after the click
+  await page.focus('[data-to-top]'); await page.keyboard.press('Enter');
+  await new Promise((r) => setTimeout(r, 60));
+  const midway = await page.evaluate(() => scrollY);
+  await page.waitForFunction(() => scrollY === 0, { timeout: 4000 }); await settle();
+  ok(midway > 0 && midway < 4000, `it scrolls smoothly (${Math.round(midway)} px after 60 ms)`);
+  ok(!await shown() && await page.evaluate(() => document.activeElement.id === 'main'), 'then it hides, and the keyboard continues from the top');
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await page.evaluate(() => scrollTo({ top: 4000, behavior: 'instant' })); await settle();
+  const jump = await page.evaluate(() => { document.querySelector('[data-to-top]').click(); return scrollY; });
+  ok(jump === 0, 'with reduced motion it jumps without animation');
+}
+
 await Promise.all([
+  session('phone 360', { width: 360, height: 740, isMobile: true, hasTouch: true }, async (s) => { await header(s); await toTop(s); }),
+  session('tablet 1024', { width: 1024, height: 768 }, header),
+  session('desktop 1440', { width: 1440, height: 900 }, async (s) => { await header(s); await toTop(s); }),
   session('phone', { width: 390, height: 780, isMobile: true, hasTouch: true }, async ({ page, go, shown, ok }) => {
     await go('en/');
     await page.tap('[data-nav-toggle]');

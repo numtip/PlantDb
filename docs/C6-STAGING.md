@@ -13,7 +13,7 @@ Without `PLANTDB_DATA` the site builds from the synthetic demo fixtures, as befo
 
 ## Run it
 
-Needs PostgreSQL 16 binaries, Node 22, a Playwright Chromium, the frozen G2/C3 directories and the
+Needs PostgreSQL 16 binaries, the Node version in `.nvmrc` (see [C8-RELEASE.md](C8-RELEASE.md)), a Playwright Chromium, the frozen G2/C3 directories and the
 private export location (default `~/plantdb-c6-staging`, mode 700, outside every git work tree).
 
 ```bash
@@ -89,13 +89,9 @@ not look for text invented outside the field rows.
 
 ## Not done yet
 
-- **Redirect map** from legacy URLs (needs the legacy menu table) and the About page's links to the
-  university's other databases.
-- **Freshness.** The data is the 9 October 2026 snapshot. The live site still matched it on 29 December 2026;
-  run `crawl.py --refresh` and `reconcile.py` again before publishing.
+- The About page's links to the university's other databases.
+- **Freshness.** Repeat the check in C8-RELEASE.md just before publishing.
 - **Admin view.** C4 expects unpublished items 101 and 111 to be visible to an administrator. There is
   no admin interface yet, so they are visible only in the database.
 - **Manual edits.** Reloading overwrites legacy tables. C4 requires protecting hand-edited rows once an
   admin interface exists; none does yet.
-- **Dependencies.** `npm audit` reports the same 17 findings as the C5 baseline (Astro 5 and its Vite);
-  fixing them is a major upgrade. Do it before any public deployment.

@@ -6,9 +6,10 @@ import bodyFont from '../../node_modules/@fontsource/ibm-plex-sans-thai-looped/f
 import bodyLatin from '../../node_modules/@fontsource/ibm-plex-sans-thai-looped/files/ibm-plex-sans-thai-looped-latin-400-normal.woff2?url';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import BackToTop from '../components/BackToTop.astro';
 import { localeTags, locales, ogLocales, useTranslations, type Locale } from '../i18n/ui';
 import { absoluteUrl, localePath, stripLocale } from '../i18n/urls';
-import { isStaging } from '../data/catalog';
+import { isPreview } from '../data/catalog';
 
 interface Props {
   locale: Locale;
@@ -39,7 +40,7 @@ const preload = locale === 'th' ? [headingFont, bodyFont] : [headingLatin, bodyL
     <title>{title}</title>
     <meta name="description" content={description} />
     {noindex ? <meta name="robots" content="noindex, follow" /> : null}
-    {isStaging ? <meta name="robots" content="noindex, nofollow" data-staging /> : null}
+    {isPreview ? <meta name="robots" content="noindex, nofollow" data-staging /> : null}
     {canonical ? <link rel="canonical" href={canonical} /> : null}
     {noindex ? null : locales.map((l) => (
       <link rel="alternate" hreflang={localeTags[l]} href={absoluteUrl(l, rest)} />
@@ -49,7 +50,7 @@ const preload = locale === 'th' ? [headingFont, bodyFont] : [headingLatin, bodyL
     <meta name="theme-color" content="#0b3a2a" />
     <meta name="color-scheme" content="light" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={t.meta.siteShort} />
+    <meta property="og:site_name" content={t.meta.siteName} />
     <meta property="og:locale" content={ogLocales[locale]} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -62,11 +63,12 @@ const preload = locale === 'th' ? [headingFont, bodyFont] : [headingLatin, bodyL
   <body class={bodyClass}>
     <a class="skip-link" href="#main">{t.a11y.skipToContent}</a>
     <Header locale={locale} pathname={pathname} fallbackToHome={noindex} />
-    {isStaging ? <p class="staging-banner" role="note">{t.staging.banner}</p> : null}
+    {isPreview ? <p class="staging-banner" role="note">{t.staging.banner}</p> : null}
     <main id="main" tabindex="-1">
       <slot />
     </main>
     <Footer locale={locale} />
+    <BackToTop locale={locale} />
   </body>
 </html>
 

@@ -1,0 +1,38 @@
+---
+/**
+ * Back to top. Appears after the first screenful; smooth unless the visitor prefers reduced motion
+ * (the page's own scroll-behavior decides, see base.css). Focus moves to the top with the view.
+ */
+import { useTranslations, type Locale } from '../i18n/ui';
+interface Props { locale: Locale; }
+const t = useTranslations(Astro.props.locale);
+---
+
+<div class="to-top__mark" aria-hidden="true" data-top-mark></div>
+<button class="to-top" type="button" data-to-top>
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M12 19V6M5.5 12.5 12 6l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="square" /></svg>
+  <span>{t.a11y.backToTop}</span>
+</button>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('[data-to-top]')!;
+  // the mark covers the first screen: once it has scrolled away, the button is useful
+  new IntersectionObserver(([entry]) => button.toggleAttribute('data-shown', !entry!.isIntersecting))
+    .observe(document.querySelector('[data-top-mark]')!);
+  button.addEventListener('click', () => {
+    window.scrollTo({ top: 0 });
+    document.getElementById('main')!.focus({ preventScroll: true });
+  });
+</script>
+
+<style>
+  .to-top__mark { position: absolute; inset: 0 auto auto 0; width: 1px; height: 100vh; pointer-events: none; }
+  .to-top { position: fixed; z-index: 30; inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-width: 3rem; min-height: 3rem; padding: 0 1rem 0 0.8rem; border: 2px solid #fff; border-radius: var(--control); background: var(--leaf); color: #fff; font: 600 var(--step--1)/1.3 var(--font-display); cursor: pointer; visibility: hidden; opacity: 0; transform: translateY(0.5rem); transition: opacity 160ms var(--ease), transform 160ms var(--ease), visibility 0s 160ms; }
+  .to-top[data-shown] { visibility: visible; opacity: 1; transform: none; transition-delay: 0s; }
+  .to-top:hover { background: var(--canopy); }
+  .to-top:focus-visible { outline: 3px solid var(--orchid); outline-offset: 2px; }
+  @media (max-width: 40rem) {
+    .to-top { padding: 0; }
+    .to-top span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  }
+</style>

@@ -1,0 +1,66 @@
+# PlantDb on Apache 2.4. Include this inside the site's <VirtualHost>. Filled in by release.sh:
+#   @ROOT@    folder that holds releases/ and the `current` link
+#   @BASE@    public path of the new site        @LEGACY@  public path of the old Joomla site
+# Needs mod_alias, mod_rewrite, mod_headers, mod_dir, mod_mime, mod_deflate. Test with `apachectl configtest`.
+
+Alias "@BASE@" "@ROOT@/current/site"
+<Directory "@ROOT@">
+    Options FollowSymLinks
+    AllowOverride None
+    Require all granted
+</Directory>
+<LocationMatch "/\.(?!well-known)">
+    Require all denied
+</LocationMatch>
+
+AddType image/webp .webp
+AddType font/woff2 .woff2
+AddDefaultCharset utf-8
+DirectoryIndex index.html
+ErrorDocument 404 @BASE@/404.html
+<LocationMatch "^@BASE@/en/">
+    ErrorDocument 404 @BASE@/en/404/index.html
+</LocationMatch>
+AddOutputFilterByType DEFLATE text/html text/css text/plain application/javascript text/javascript application/json application/xml image/svg+xml
+
+<Location "@BASE@/">
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+    Header set Cache-Control "no-cache"
+</Location>
+# file names change with their content, so these can be kept for a year
+<LocationMatch "^@BASE@/(_astro|media)/">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+</LocationMatch>
+
+# --- old addresses -------------------------------------------------------------------------------
+RewriteEngine On
+RewriteMap plantdb-pages      "txt:@ROOT@/current/redirects/pages.map"
+RewriteMap plantdb-records    "txt:@ROOT@/current/redirects/records.map"
+RewriteMap plantdb-ids        "txt:@ROOT@/current/redirects/ids.map"
+RewriteMap plantdb-categories "txt:@ROOT@/current/redirects/categories.map"
+
+# index.php?option=com_zoo&task=item&item_id=20
+RewriteCond %{QUERY_STRING} (?:^|&)item_id=(\d{1,6})(?:&|$)
+RewriteCond ${plantdb-ids:%1} ^(/.+)$
+RewriteRule ^@LEGACY@/index\.php/?$ @BASE@%1 [R=301,L,QSD]
+# .../item/<alias>
+RewriteCond ${plantdb-records:$1} ^(/.+)$
+RewriteRule ^@LEGACY@/index\.php/.*item/([A-Za-z0-9_-]+)/?$ @BASE@%1 [R=301,L,QSD]
+# .../category/<alias> and its numbered pages
+RewriteCond ${plantdb-categories:$1} ^(/.+)$
+RewriteRule ^@LEGACY@/index\.php/.*category/([A-Za-z0-9_-]+)(?:/\d+)?/?$ @BASE@%1 [R=301,L,QSD]
+# .../tag/<words> becomes a search for them
+RewriteRule ^@LEGACY@/index\.php/.*tag/([^/]+)/?$ @BASE@/search/?q=$1 [R=301,L,B,NE]
+# the old search page: keep what was typed
+RewriteCond %{QUERY_STRING} (?:^|&)(?:q|searchword|search)=([^&]+)
+RewriteRule ^@LEGACY@/index\.php/smartsearch @BASE@/search/?q=%1 [R=301,L,NE]
+# menu pages and their numbered pages
+RewriteCond ${plantdb-pages:$1} ^(/.*)$
+RewriteRule ^@LEGACY@/index\.php/(.+?)(?:/\d+)?/?$ @BASE@%1 [R=301,L,QSD]
+# template sample pages
+RewriteRule ^@LEGACY@/index\.php/(@GONE@)(/|$) - [G,L]
+RewriteRule ^@LEGACY@/index\.php/?$ @BASE@/ [R=301,L,QSD]
+@OTHERBASE@

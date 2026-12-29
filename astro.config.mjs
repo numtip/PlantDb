@@ -12,8 +12,9 @@ if (process.env.PLANTDB_DATA) {
 
 export default defineConfig({
   outDir,
-  site: 'https://numtip.github.io',
-  base: '/PlantDb',
+  // the public address; the defaults are the demo's
+  site: process.env.PLANTDB_SITE ?? 'https://numtip.github.io',
+  base: process.env.PLANTDB_BASE ?? '/PlantDb',
   trailingSlash: 'always',
   build: { format: 'directory' },
   i18n: {
@@ -21,5 +22,7 @@ export default defineConfig({
     locales: ['th', 'en'],
     routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false },
   },
+  // no inline scripts, so the server can forbid them (Content-Security-Policy)
+  vite: { build: { assetsInlineLimit: 0 } },
   devToolbar: { enabled: false },
 });

@@ -332,7 +332,10 @@ const demoItems: CatalogItem[] = [
 /* ---------------- data source: synthetic fixtures unless a private export is supplied -------- */
 
 const staging = loadStagingData();
+/** real records are loaded */
 export const isStaging = staging !== null;
+/** real records, still under review: banner, noindex and staging wording. A release build sets PLANTDB_PUBLIC=1. */
+export const isPreview = isStaging && process.env.PLANTDB_PUBLIC !== '1';
 export const stagingAbout = staging?.about ?? null;
 export const snapshotDate = staging?.meta.snapshotDate ?? '';
 export const categories: Category[] = staging?.categories ?? demoCategories;
