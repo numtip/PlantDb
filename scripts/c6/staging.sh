@@ -36,10 +36,17 @@ case "${1:-}" in
     bash scripts/c6/db.sh start
     node scripts/c6/test-transform.mjs
     node scripts/c6/load.mjs
+    # photographs and English copies (C7); the originals were fetched once by scripts/c7/crawl.py and media.py
+    node scripts/c7/segments.mjs
+    node scripts/c7/load-content.mjs
+    node scripts/c7/derive-media.mjs
     node scripts/c6/export.mjs
     npm run build >"$STAGING/logs/build.log" 2>&1 || { tail -30 "$STAGING/logs/build.log"; exit 1; }
-    node scripts/qa-site.mjs
-    node scripts/c6/qa-real.mjs "$PLANTDB_OUT_DIR"
+    cp -al "$STAGING/media/web" "$PLANTDB_OUT_DIR/media" # hard links: no extra disk per release
+    node scripts/qa-site.mjs >"$STAGING/logs/qa-site.log" 2>&1 & site=$!
+    node scripts/c6/qa-real.mjs "$PLANTDB_OUT_DIR" || { wait "$site" || true; exit 1; }
+    wait "$site" || { cat "$STAGING/logs/qa-site.log"; exit 1; }
+    tail -2 "$STAGING/logs/qa-site.log"
     previous="$(readlink "$STAGING/current" 2>/dev/null || true)"
     [ -z "$previous" ] || echo "${previous#releases/}" >"$STAGING/previous-release"
     switch_to "$release"

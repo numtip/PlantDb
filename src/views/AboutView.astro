@@ -6,64 +6,60 @@ import { localePath } from '../i18n/urls';
 interface Props { locale: Locale; }
 const { locale } = Astro.props;
 const t = useTranslations(locale);
-const aboutFallback = stagingAbout !== null && stagingAbout.lang !== 'und' && stagingAbout.lang !== locale;
+const translated = locale === 'en' ? stagingAbout?.htmlEn : undefined;
+const aboutFallback = stagingAbout !== null && stagingAbout.lang !== 'und' && stagingAbout.lang !== locale && !translated;
 ---
 
-<section class="about-hero">
-  <div class="shell shell--wide">
-    <p class="eyebrow">{t.labels.catalogue}</p>
+<section class="about-hero on-dark">
+  <div class="shell">
     <h1>{t.labels.aboutProject}</h1>
-    <p class="lead">{stagingAbout ? t.staging.aboutLead : t.about.lead}</p>
+    <p>{stagingAbout ? t.staging.aboutLead : t.about.lead}</p>
   </div>
 </section>
 
-{stagingAbout ? (
-  <section class="section">
-    <div class="shell shell--wide about-grid">
-      <article class="panel reveal">
-        <h2>{t.about.sectionProject}</h2>
-        {aboutFallback ? <p><span class="badge">⚠︎ {t.labels.originalLanguage}</span></p> : null}
-        <div data-legacy lang={stagingAbout.lang === 'und' ? undefined : stagingAbout.lang} set:html={stagingAbout.html} />
-      </article>
-      <article class="panel reveal" id="data">
-        <h2>{t.about.sectionData}</h2>
-        <p>{t.staging.aboutData}</p>
-        <p>{interpolate(t.staging.footerProvenance, { date: snapshotDate })}</p>
-        <p><code>{stagingAbout.provenance}</code></p>
-        <p><a class="btn btn--ghost" href={localePath(locale, 'search')}>{t.nav.search}</a></p>
-      </article>
+<div class="shell about">
+  <section>
+    <h2>{t.about.sectionProject}</h2>
+    {stagingAbout ? (
+      <div class="about__text">
+        {translated ? (
+          <Fragment>
+            <p class="about__notice" data-unreviewed>{t.staging.translationNotice}</p>
+            <div data-translation="in-review" set:html={translated} />
+            <details><summary>{t.labels.thaiOriginal}</summary>
+              <div class="about__source"><div data-legacy lang="th" set:html={stagingAbout.html} /></div>
+            </details>
+          </Fragment>
+        ) : (
+          <div class="about__source">
+            {aboutFallback ? <p><span class="badge">⚠︎ {t.labels.originalLanguage}</span></p> : null}
+            <div data-legacy lang={stagingAbout.lang === 'und' ? undefined : stagingAbout.lang} set:html={stagingAbout.html} />
+          </div>
+        )}
+      </div>
+    ) : <div class="about__text"><p>{t.about.bodyNote}</p></div>}
+  </section>
+  <section id="data">
+    <h2>{t.about.sectionData}</h2>
+    <div class="about__text">
+      <p>{stagingAbout ? t.staging.aboutData : t.footer.provenance}</p>
+      {stagingAbout ? <p>{interpolate(t.staging.footerProvenance, { date: snapshotDate })}</p> : null}
+      <p><a class="btn btn--line" href={localePath(locale, 'search')}>{t.nav.search}</a></p>
     </div>
   </section>
-) : (
-  <section class="section">
-    <div class="shell shell--wide about-grid">
-      <article class="panel reveal">
-        <h2>{t.about.sectionProject}</h2>
-        <p>{t.about.bodyNote}</p>
-        <p>{t.footer.note}</p>
-      </article>
-      <article class="panel reveal" id="data">
-        <h2>{t.about.sectionData}</h2>
-        <p>{t.footer.provenance}</p>
-        <ul class="about-list">
-          <li>{t.labels.demoContent}</li>
-          <li>{t.labels.originalLanguage}</li>
-          <li>{t.about.bodyNote}</li>
-        </ul>
-      </article>
-      <article class="panel panel--accent reveal">
-        <h2>{t.about.sectionPublish}</h2>
-        <p>{t.hero.lead}</p>
-        <p><a class="btn btn--ghost" href={localePath(locale, 'search')}>{t.nav.search}</a></p>
-      </article>
-    </div>
-  </section>
-)}
+</div>
 
 <style>
-  .about-hero { padding-block: var(--space-xl) var(--space-l); border-block-end: 1px solid var(--line); background: linear-gradient(180deg, var(--ivory-warm), var(--ivory)); }
-  .about-hero h1 { max-width: 26ch; }
-  .about-grid { display: grid; gap: var(--grid-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
-  .panel--accent { background: linear-gradient(180deg, rgba(197, 141, 85, 0.14), var(--surface)); }
-  .about-list { margin: 0; padding-inline-start: 1.1rem; color: var(--ink-soft); }
+  .about-hero { background: var(--canopy); color: #fff; padding-block: clamp(2.5rem, 6vw, 5rem); }
+  .about-hero h1 { color: #fff; }
+  .about-hero p { margin: var(--space-xs) 0 0; color: var(--on-dark-soft); font-size: var(--step-1); }
+  .about > section { display: grid; gap: var(--space-s) var(--space-xl); padding-block: var(--space-xl); }
+  .about > section + section { border-block-start: 1px solid var(--line); }
+  .about__text { max-width: var(--measure); }
+  .about__text :global([data-legacy] p), .about__text :global([data-translation] p) { margin-block-end: 0.6rem; }
+  .about__text :global(strong) { display: inline-block; margin-block-start: 0.8rem; font: 600 var(--step-1)/1.5 var(--font-display); }
+  .about__notice { padding: 0.7rem 0.9rem; background: var(--orchid-tint); color: #6d0c3f; font-size: var(--step--1); }
+  summary { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--orchid); font-size: var(--step--1); text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+  details .about__source { padding: 1rem; background: var(--dew); }
+  @media (min-width: 62rem) { .about > section { grid-template-columns: minmax(0, 0.36fr) minmax(0, 1fr); } }
 </style>

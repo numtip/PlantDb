@@ -19,6 +19,9 @@
     "test:transform": "node scripts/c6/test-transform.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/anuphan": "^6.0.1",
+    "@fontsource/ibm-plex-sans-thai-looped": "^6.0.0",
+    "@fontsource/source-serif-4": "^6.0.2",
     "astro": "^5.0.0"
   },
   "devDependencies": {
@@ -26,7 +29,9 @@
     "entities": "^9.0.0",
     "htmlparser2": "^12.0.0",
     "lighthouse": "^13.5.0",
+    "puppeteer-core": "^25.13.0",
     "sanitize-html": "^2.19.0",
+    "sharp": "^0.34.5",
     "typescript": "^5.9.3"
   }
 }

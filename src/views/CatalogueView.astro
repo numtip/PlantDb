@@ -3,9 +3,9 @@ import Explorer from '../components/Explorer.astro';
 import CategoryCard from '../components/CategoryCard.astro';
 import Breadcrumbs from '../components/Breadcrumbs.astro';
 import type { Crumb } from '../lib/types';
-import { interpolate, useTranslations, type Locale } from '../i18n/ui';
+import { itemCount, useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import { categories, categoryPath, childCategories, isStaging, itemsInCategoryTree, itemsOfKind, type ItemKind, type Category } from '../data/catalog';
+import { categories, categoryPath, childCategories, itemsInCategoryTree, itemsOfKind, type ItemKind, type Category } from '../data/catalog';
 import { resolveLocalized } from '../i18n/localized-content';
 
 interface Props { locale: Locale; kind: ItemKind; categorySlug?: string; }
@@ -34,45 +34,38 @@ if (cat) {
 const scoped = cat ? itemsInCategoryTree(cat.slug) : itemsOfKind(kind);
 const subs: Category[] = cat ? childCategories(cat.slug) : categories.filter((c) => c.kind === kind && c.parentSlug === null);
 const title = catName ?? collection.title;
-const lead = cat ? collection.lead : collection.lead;
 ---
 
 <section class="cat-hero">
-  <div class="shell shell--wide">
-    <Breadcrumbs locale={locale} trail={trail.length ? trail : [{ label: collection.title }]} />
-    <div class="cat-hero__row">
-      <div>
-        <p class="eyebrow">{t.labels.catalogue}</p>
-        <h1>{title}</h1>
-        <p class="lead">{lead}</p>
-        {isStaging && locale === 'en' ? <p><span class="badge">⚠︎ {t.staging.categoryNote}</span></p> : null}
-        <p class="cat-hero__count">{interpolate(t.labels.itemCount, { count: scoped.length })}</p>
-      </div>
-      {subs.length ? (
-        <div class="cat-hero__subs">
-          <p class="eyebrow">{t.labels.exploreCategories}</p>
-          <div class="cat-grid">
-            {subs.map((c) => <CategoryCard category={c} locale={locale} />)}
-          </div>
-        </div>
-      ) : null}
-    </div>
+  <div class="shell">
+    <Breadcrumbs locale={locale} trail={trail.length ? [{ label: collection.title, href: localePath(locale, basePath) }, ...trail] : [{ label: collection.title }]} />
+    <h1>{title}</h1>
+    <p class="cat-hero__count">{itemCount(t, scoped.length)}</p>
+    {cat ? null : <p class="lead">{collection.lead}</p>}
+    {subs.length > 1 && kind !== 'research' ? (
+      <nav class="cat-hero__subs" aria-label={t.labels.exploreCategories}>
+        {subs.map((c) => <CategoryCard category={c} locale={locale} />)}
+      </nav>
+    ) : null}
   </div>
 </section>
 
-<section class="section section--tight">
-  <div class="shell shell--wide">
+<section class="results">
+  <div class="shell">
     <Explorer locale={locale} kind={kind} initialCategory={cat?.slug} />
   </div>
 </section>
 
 <style>
-  .cat-hero { padding-block: var(--space-l) var(--space-m); border-block-end: 1px solid var(--line); background: linear-gradient(180deg, var(--ivory-warm), var(--ivory)); }
-  .cat-hero__row { display: grid; gap: var(--space-l); }
-  @media (min-width: 62rem) {
-    .cat-hero__row { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); align-items: start; }
+  .cat-hero { padding-block: var(--space-xs) var(--space-l); background: var(--dew); }
+  .cat-hero h1 { margin-block-start: var(--space-xs); }
+  .cat-hero__count { margin: 0.2rem 0 0; color: var(--ink-soft); font: 500 var(--step-1)/1.5 var(--font-display); }
+  .cat-hero .lead { margin: var(--space-xs) 0 0; }
+  .cat-hero__subs { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); margin-block-start: var(--space-m); }
+  .results { padding-block: var(--space-xs) var(--space-2xl); }
+  @media (max-width: 40rem) {
+    .cat-hero__subs { grid-auto-flow: column; grid-auto-columns: 13.5rem; grid-template-columns: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+    .cat-hero__subs :global(.cat) { grid-template-columns: 4.5rem minmax(0, 1fr); scroll-snap-align: start; scroll-margin-inline: var(--gutter); }
+    .cat-hero__subs :global(.cat__name) { font-size: 1rem; }
   }
-  .cat-hero h1 { max-width: 24ch; }
-  .cat-hero__count { color: var(--bronze-deep); font-size: var(--step--1); letter-spacing: 0.08em; text-transform: uppercase; }
-  .cat-grid { display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 </style>

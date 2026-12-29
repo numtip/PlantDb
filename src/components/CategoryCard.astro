@@ -1,44 +1,38 @@
 ---
+import BotanicalPlate from './BotanicalPlate.astro';
+import Photo from './Photo.astro';
 import { resolveLocalized } from '../i18n/localized-content';
-import { interpolate, useTranslations, type Locale } from '../i18n/ui';
+import { itemCount, useTranslations, type Locale } from '../i18n/ui';
 import { localePath } from '../i18n/urls';
-import { categoryBySlug, categoryPath, itemsInCategoryTree, type Category } from '../data/catalog';
+import { categoryLead, itemsInCategoryTree, type Category } from '../data/catalog';
 
 interface Props { category: Category; locale: Locale; }
 const { category, locale } = Astro.props;
 const t = useTranslations(locale);
 const name = resolveLocalized(category.name, locale);
 const count = itemsInCategoryTree(category.slug).length;
-// research has no category pages (the legacy collection had none either) — link to the index
+// research has no category pages (the legacy collection had none either): link to the index
 const seg = category.kind === 'plant' ? 'plants' : category.kind === 'animal' ? 'animals' : null;
 const href = seg ? localePath(locale, `${seg}/category/${category.slug}`) : localePath(locale, 'research');
-const trail = categoryPath(category.slug)
-  .slice(0, -1)
-  .map((slug) => resolveLocalized(categoryBySlug(slug)?.name, locale)?.text ?? slug);
+const lead = categoryLead(category.slug)?.photos?.[0];
 ---
 
-<a class="cat-card" href={href}>
-  <span class="cat-card__path">
-    {trail.length ? trail.join(' / ') : t.labels.catalogue}
+<a class="cat" href={href}>
+  <span class="cat__image">
+    {lead ? <Photo photo={lead} alt="" sizes="6rem" /> : <BotanicalPlate seed={category.slug} label={null} />}
   </span>
-  <span class="cat-card__name">{name?.text ?? category.slug}</span>
-  <span class="cat-card__count">{interpolate(t.labels.itemCount, { count })}</span>
+  <span class="cat__text">
+    <span class="cat__name">{name?.text ?? category.slug}</span>
+    <span class="cat__count">{itemCount(t, count)}</span>
+  </span>
 </a>
 
 <style>
-  .cat-card {
-    display: grid;
-    gap: 0.2rem;
-    padding: var(--space-s) var(--space-m);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-m);
-    background: var(--surface);
-    text-decoration: none;
-    transition: transform var(--dur-mid) var(--ease-organic), border-color var(--dur-mid) var(--ease-organic), background var(--dur-mid) var(--ease-organic);
-  }
-  .cat-card:hover { transform: translateY(-2px); border-color: var(--forest); background: var(--ivory-warm); }
-  .cat-card__path { font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-  .cat-card__name { font-family: var(--font-display); font-size: var(--step-1); color: var(--forest); }
-  html[lang='th'] .cat-card__name { font-family: var(--font-thai-display); }
-  .cat-card__count { font-size: var(--step--1); color: var(--bronze-deep); }
+  .cat { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr); align-items: center; gap: 0.9rem; min-width: 0; background: #fff; color: var(--ink); text-decoration: none; }
+  .cat__image { display: block; aspect-ratio: 1; overflow: hidden; background: var(--dew); }
+  .cat__image :global(.photo), .cat__image :global(.plate) { width: 100%; height: 100%; object-fit: cover; }
+  .cat__text { padding-block: 0.4rem; padding-inline-end: 0.6rem; }
+  .cat__name { display: block; font: 600 var(--step-1)/1.35 var(--font-display); }
+  .cat__count { display: block; color: var(--muted); font-size: var(--step--1); }
+  .cat:hover .cat__name { color: var(--leaf); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.2em; }
 </style>

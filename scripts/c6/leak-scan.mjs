@@ -10,10 +10,10 @@
  * 6 Thai or 10 Latin characters, or text that was reworded.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodeHTML } from 'entities';
-import { C3, G2 } from './config.mjs';
+import { C3, G2, STAGING } from './config.mjs';
 
 const BASELINE = process.env.PLANTDB_BASELINE ?? '2fce132'; // verified C5 head, demo content only
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
@@ -21,6 +21,7 @@ const jsonl = (p) => readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l)
 const flat = (s) => decodeHTML(String(s)).replace(/\s+/g, ' ');
 
 // ---------- what must not appear ----------
+const WINDOW = 24;
 const values = [];
 for (const item of jsonl(join(G2, 'canonical/items.jsonl'))) values.push(item.name, item.alias, item.created_by_alias);
 for (const item of jsonl(join(C3, 'normalized/items.normalized.jsonl'))) {
@@ -29,9 +30,17 @@ for (const item of jsonl(join(C3, 'normalized/items.normalized.jsonl'))) {
 values.push(...jsonl(join(G2, 'canonical/tags.jsonl')).map((t) => t.name));
 values.push(...jsonl(join(C3, 'normalized/media.references.classified.jsonl')).map((m) => m.value));
 
+// C7: English copies of record text, and photograph paths found on the live site, are private too
+const translations = join(STAGING, 'translations');
+if (existsSync(translations)) for (const f of readdirSync(translations).filter((x) => x.endsWith('.tsv'))) {
+  // running text only: short English phrases ("Recommended area") are ordinary words
+  values.push(...readFileSync(join(translations, f), 'utf8').split('\n').flatMap((l) => l.slice(l.indexOf('\t') + 1).split(/<[^>]*>/)).filter((v) => flat(v).trim().length >= WINDOW));
+}
+const manifest = join(STAGING, 'media/manifest.json');
+if (existsSync(manifest)) values.push(...Object.keys(JSON.parse(readFileSync(manifest, 'utf8')).files));
+
 // a value shorter than the window is matched whole; a longer one by every window of it, so any copied
 // run of at least that length is found wherever it starts
-const WINDOW = 24;
 const wholeValues = new Set();
 const windows = new Set();
 for (const value of values) {
@@ -53,6 +62,8 @@ for (const [type, group] of [['plant-ani', 'product'], ['plant-animal', 'product
   schema.push(type, ...Object.values(config.elements).flatMap((e) => [e.name, e.type]));
 }
 schema.push('about-project'); // the public page slug fixed by owner decision #3
+schema.push('วัตถุประสงค์', 'ทีมงาน'); // "objectives", "team": ordinary headings
+schema.push('the plant and animal varieties'); // what the database is about, in its own published name
 schema.push('Agronomic characteristics'); // our English label for a legacy field; an abstract uses the same words
 const schemaText = flat(schema.join('\n'));
 

@@ -1,0 +1,82 @@
+---
+/** The record's photographs: one large, the rest selectable, any of them viewable at full size. */
+import Photo from './Photo.astro';
+import { BASE } from '../i18n/urls';
+import { interpolate, useTranslations, type Locale } from '../i18n/ui';
+import type { Photo as PhotoType } from '../data/staging';
+
+interface Props { photos: PhotoType[]; name: string; locale: Locale; }
+const { photos, name, locale } = Astro.props;
+const t = useTranslations(locale);
+const full = (p: PhotoType) => `${BASE}/media/${p.id}-${p.widths.at(-1)}.webp`;
+const alt = (i: number) => (photos.length > 1 ? interpolate(t.a11y.photoNofM, { name, n: i + 1, total: photos.length }) : interpolate(t.a11y.photoOf, { name }));
+---
+
+<div class="gallery" data-gallery>
+  {photos.map((p, i) => (
+    <a class:list={['gallery__main', p.whole && 'gallery__main--whole']} href={full(p)} hidden={i > 0} data-main style={`--natural:${p.width}px`}>
+      <Photo photo={p} alt={alt(i)} sizes="(min-width: 62rem) 55vw, 100vw" eager={i === 0} priority={i === 0} />
+      <span class="gallery__zoom">{t.photos.enlarge}</span>
+    </a>
+  ))}
+  {photos.length > 1 ? (
+    <ul class="gallery__thumbs" aria-label={t.photos.title}>
+      {photos.map((p, i) => (
+        <li>
+          <a href={full(p)} aria-current={i === 0 ? 'true' : undefined} data-thumb>
+            <Photo photo={p} alt={interpolate(t.photos.show, { n: i + 1 })} sizes="6rem" />
+          </a>
+        </li>
+      ))}
+    </ul>
+  ) : null}
+  <dialog class="viewer" aria-label={alt(0)} data-viewer>
+    <button class="btn viewer__close" type="button" data-close>{t.photos.close}</button>
+    <div class="viewer__scroll"><img alt="" data-viewer-img /></div>
+  </dialog>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-gallery]').forEach((root) => {
+    const mains = [...root.querySelectorAll<HTMLAnchorElement>('[data-main]')];
+    const thumbs = [...root.querySelectorAll<HTMLAnchorElement>('[data-thumb]')];
+    const viewer = root.querySelector<HTMLDialogElement>('[data-viewer]')!;
+    const large = viewer.querySelector<HTMLImageElement>('[data-viewer-img]')!;
+    thumbs.forEach((thumb, i) => thumb.addEventListener('click', (e) => {
+      e.preventDefault();
+      mains.forEach((m, j) => { m.hidden = i !== j; });
+      thumbs.forEach((x) => x.removeAttribute('aria-current'));
+      thumb.setAttribute('aria-current', 'true');
+    }));
+    mains.forEach((main) => main.addEventListener('click', (e) => {
+      e.preventDefault();
+      large.src = main.href;
+      large.alt = main.querySelector('img')!.alt;
+      viewer.setAttribute('aria-label', large.alt);
+      viewer.showModal();
+    }));
+    viewer.addEventListener('click', (e) => { if (e.target !== large) viewer.close(); });
+  });
+</script>
+
+<style>
+  .gallery { min-width: 0; }
+  .gallery__main { position: relative; display: grid; place-items: center; min-height: clamp(14rem, 34vw, 30rem); background: var(--canopy); }
+  .gallery__main[hidden] { display: none; }
+  .gallery__main--whole { background: #fff; box-shadow: inset 0 0 0 1px var(--line); min-height: 0; }
+  /* small originals are shown at up to 1.5 times their size, not stretched to fill the space */
+  .gallery__main :global(.photo) { width: min(100%, calc(var(--natural) * 1.5)); max-height: 40rem; object-fit: contain; }
+  .gallery__zoom { position: absolute; inset: auto 0 0 auto; padding: 0.4rem 0.8rem; background: #fff; color: var(--ink); font: 500 var(--step--1)/1.5 var(--font-display); }
+  .gallery__main:hover .gallery__zoom { color: var(--leaf); text-decoration: underline; }
+  .gallery__thumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0.5rem 0 0; padding: 0; }
+  .gallery__thumbs a { display: block; width: 5rem; height: 5rem; background: #fff; }
+  .gallery__thumbs :global(.photo) { width: 100%; height: 100%; object-fit: cover; }
+  .gallery__thumbs a[aria-current] { outline: 3px solid var(--leaf); outline-offset: -3px; }
+  .gallery__thumbs a[aria-current] :global(.photo) { padding: 5px; }
+  .viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: rgb(4 20 14 / 0.96); }
+  .viewer__scroll { display: grid; place-items: center; width: 100%; height: 100%; overflow: auto; padding: 4.5rem 1rem 1rem; }
+  .viewer__scroll img { max-width: none; height: auto; }
+  .viewer__close { position: fixed; inset: 0.75rem 0.75rem auto auto; z-index: 1; background: #fff; border-color: #fff; color: var(--ink); }
+  @media (max-width: 61.99rem) { .gallery__main { margin-inline: calc(-1 * var(--gutter)); } }
+  @media (max-width: 40rem) { .gallery__thumbs a { width: 4.25rem; height: 4.25rem; } }
+</style>

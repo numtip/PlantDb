@@ -5,7 +5,8 @@ repository holds code only, and the records stay on the staging host.
 
 ```
 G2 + C3 evidence (hash-verified) → PostgreSQL, C4 Schema A → integrity gates
-  → export (public records, sanitised HTML) → Astro build → QA → preview on 127.0.0.1
+  → photographs + English copies (C7) → export (public records, sanitised HTML)
+  → Astro build → QA → preview on 127.0.0.1
 ```
 
 Without `PLANTDB_DATA` the site builds from the synthetic demo fixtures, as before. CI does this.
@@ -17,6 +18,8 @@ private export location (default `~/plantdb-c6-staging`, mode 700, outside every
 
 ```bash
 npm ci
+python3 -I scripts/c7/crawl.py   # once: read-only copy of the public legacy pages
+python3 -I scripts/c7/media.py   # once: the original photographs they show
 npm run staging deploy     # load → export → build → QA; goes live only if every check passes
 npm run staging rollback   # back to the previous release
 npm run staging status     # preview service, live release, database
@@ -34,6 +37,8 @@ no login, so any user of the staging host can read it.
 | built releases and the live link | `releases/`, `current` |
 | QA and Lighthouse reports | `reports/` |
 | `pg_dump` taken before each reload | `backups/` |
+| legacy pages, original photographs, web copies | `live/`, `media/original`, `media/web` |
+| English copies, one line per source line | `translations/*.tsv`, numbered by `segments.json` |
 
 `PLANTDB_G2`, `PLANTDB_C3`, `PLANTDB_STAGING_DIR`, `PLANTDB_PG_PORT` and `PLANTDB_PREVIEW_PORT`
 override the defaults. The evidence must still be the sealed copy: the SHA-256 of each `SHA256SUMS` is
@@ -52,9 +57,10 @@ was loaded; otherwise it stops and asks for `load.mjs --force`.
 | Field mapping | every declared element has a row in `field_definition`; an unmapped one fails the load (`scripts/c6/field-map.mjs`) |
 | Markers | a select value at path `select` is a ZOO form flag, not data; codes are replaced by their type-config labels |
 | HTML | allow-list sanitiser; no attributes except `http(s)` links; images and relative links removed |
-| Language | source text is tagged `th`, `en` or `und`; nothing is translated; fallback is labelled |
+| Language | source text is tagged `th`, `en` or `und`; English copies live in their own table and are marked unreviewed |
+| Empty fields | a value that is only a dash is kept in the database and not shown |
 | Widgets | social buttons, gallery widgets and legacy "related items" are preserved in the database and not rendered |
-| Media | placeholder artwork only; 166 media references (162 files) recorded, no binaries |
+| Media | original photographs, resized and stripped of metadata; names come from the content hash |
 
 ## Checks
 
@@ -63,7 +69,11 @@ was loaded; otherwise it stops and asks for `load.mjs --force`.
 | `scripts/c6/db/gates.sql` (runs inside the load) | counts, states, orphans, two-way no-drop audit of 2,504 values, media, subtree counts, raw hashes, mapping completeness; any failure rolls the load back |
 | `node scripts/qa-site.mjs` | links, `lang`, canonical and hreflang, headings, sitemap, category lists |
 | `node scripts/c6/qa-real.mjs <dist>` | built pages against the frozen source: each field row equal to its field (text, line breaks, emphasis), exact listing membership, exact About text, nothing unpublished, HTML safety, no legacy paths or hosts, counts, real-browser search |
-| `node scripts/c6/test-qa-mutations.mjs` | plants 26 defects in copies of the live release and requires each to be caught |
+| `node scripts/c7/shots.mjs <url> <dir>` | 13 pages, both languages, 360–1440 px: overflow, touch targets, small text, broken or enlarged images |
+| `node scripts/c7/test-interactions.mjs <url>` | menu, search, filters, sorting, gallery and language switch in a real browser |
+| `node scripts/c7/lighthouse-real.mjs <url>` | performance, accessibility and best practices on real pages |
+| `python3 -I scripts/c7/reconcile.py` | the 166 source items against the live site, photographs, database and pages |
+| `node scripts/c6/test-qa-mutations.mjs` | plants 32 defects in copies of the live release and requires each to be caught |
 | `node scripts/c6/test-transform.mjs` | sanitiser against hostile input (synthetic, runs in CI) |
 | `node scripts/c6/leak-scan.mjs` | no migrated text, legacy host name, private address or secret in any file, blob or commit message since the baseline; **run before every push** |
 
@@ -76,16 +86,13 @@ not look for text invented outside the field rows.
 - Item 204 has agency code `42`, which no type config defines: that value is not shown.
 - Item 27 has one value that is only empty markup.
 - 32 public records have no agency value. The legacy form flag had made this field look complete.
-- Very little English text exists, so most English pages show the Thai original, labelled.
-- The family of items 370 and 371 is written in Thai, so English pages label it as Thai.
 
 ## Not done yet
 
-- **Photos.** No image files were copied. 82 public records also use legacy gallery widgets or
-  Joomla modules whose image lists are not in the G2 snapshot, so a photo phase must extract those too.
 - **Redirect map** from legacy URLs (needs the legacy menu table) and the About page's links to the
   university's other databases.
-- **Freshness.** The data is the 9 October 2026 snapshot; compare with the legacy system before publishing.
+- **Freshness.** The data is the 9 October 2026 snapshot. The live site still matched it on 29 December 2026;
+  run `crawl.py --refresh` and `reconcile.py` again before publishing.
 - **Admin view.** C4 expects unpublished items 101 and 111 to be visible to an administrator. There is
   no admin interface yet, so they are visible only in the database.
 - **Manual edits.** Reloading overwrites legacy tables. C4 requires protecting hand-edited rows once an

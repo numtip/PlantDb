@@ -3,19 +3,22 @@
  * Does the real-data QA actually fail when something is wrong? Plants one defect at a time in a
  * private copy of the live release and expects the named check to fail.
  */
-import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { cpSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assertOutsideGit, C3, G2, STAGING } from './config.mjs';
 
 assertOutsideGit(STAGING);
-const release = join(STAGING, 'current');
+const release = process.env.PLANTDB_RELEASE ?? join(STAGING, 'current');
 const work = join(STAGING, 'mutation');
 const data = JSON.parse(readFileSync(join(STAGING, 'export/site-data.json'), 'utf8'));
 const source = readFileSync(join(C3, 'normalized/items.normalized.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse);
 
 const plant = data.items.find((i) => i.kind === 'plant' && i.detail.sections.some((s) => s.rows.some((r) => r.key === 'agency')));
 const page = `plants/${plant.slug}/index.html`;
+const enPage = `en/${page}`;
+const otherPhoto = data.items.find((i) => i.slug !== plant.slug && i.photos.length).photos[0].id;
 const unpublished = source.find((i) => Number(i.item_id) === 101);
 const mediaPath = readFileSync(join(C3, 'normalized/media.references.classified.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse).find((m) => Number(m.is_file_path) === 1).value;
 const category = data.categories.find((c) => c.slug === 'horticulture');
@@ -41,13 +44,13 @@ const edit = (file, fn) => (dir) => {
   if (after === before) throw new Error(`mutation had no effect on ${file}`);
   writeFileSync(path, after);
 };
-const inValue = (extra) => edit(page, (h) => h.replace(/(<div class="record-value[^>]*data-legacy[^>]*>)/, `$1${extra}`));
+const inValue = (extra) => edit(page, (h) => h.replace(/(<div class="rec__value[^>]*data-legacy[^>]*>)/, `$1${extra}`));
 
 const mutations = [
   ['a field value disappears', 'no-silent-loss', edit(page, (h) => h.replace(/(<dd data-field="family"[^>]*>)[\s\S]*?(<\/dd>)/, '$1$2'))],
   ['unpublished record gets a page', 'record-pages', (dir) => cpSync(join(dir, `plants/${plant.slug}`), join(dir, `plants/${unpublished.alias}`), { recursive: true })],
   ['unpublished record gets listed', 'unpublished-hidden', edit('search/index.html', (h) => h.replace(`data-slug="${plant.slug}"`, `data-slug="${unpublished.alias}"`))],
-  ['About page loses the source text', 'about-projection', edit('about/index.html', (h) => h.replace(/<div data-legacy[\s\S]*?<\/article>/, '</article>'))],
+  ['About page loses the source text', 'about-projection', edit('about/index.html', (h) => h.replace(/<div data-legacy[\s\S]*?<\/section>/, '</section>'))],
   ['script injected into legacy text', 'html-safety', inValue('<script>alert(1)</script>')],
   ['event handler in legacy text', 'html-safety', inValue('<em onclick="alert(1)">x</em>')],
   ['markup shown as text', 'html-safety', inValue('&lt;p&gt;x')],
@@ -70,24 +73,41 @@ const mutations = [
   ['record replaced by a duplicate in a listing', 'listing-sets', edit('plants/index.html', (h) => h.replace(`data-slug="${inCategory}"`, `data-slug="${outsideCategory}"`))],
   ['a card shows another record title', 'listing-sets', edit('plants/index.html', (h) => h.replace(/(class="card__title"[^>]*>\s*<a[^>]*>)[^<]*/, `$1${esc(other.name)}`))],
   ['invented tag on a record page', 'field-exactness', edit(page, (h) => h.replace('</main>', '<p class="detail__tags"><span class="chip">zz-invented</span></p></main>'))],
+  ['an English copy says something else', 'translations', edit(enPage, (h) => h.replace(/(data-translation="in-review"[^>]*>)/, '$1An invented sentence. '))],
+  ['an English copy is not marked unreviewed', 'translations', edit(enPage, (h) => h.replaceAll('Unreviewed translation', 'Translation'))],
+  ['unreviewed notice removed', 'translations', edit(enPage, (h) => h.replace(' data-unreviewed', ''))],
+  ["another record's photograph shown", 'photographs', edit(page, (h) => h.replaceAll(plant.photos[0].id, otherPhoto))],
+  ["a card shows another record's photograph", 'photographs', edit('plants/index.html', (h) => h.replace(plant.photos[0].id, otherPhoto))],
+  ['an image from elsewhere', 'html-safety', edit(page, (h) => h.replace('</main>', '<img src="https://example.invalid/x.jpg" alt=""></main>'))],
   ['email address and private IP inserted', 'no-leaks', edit(page, (h) => h.replace('</main>', `<p>someone${'@'}canary.invalid ${[10, 9, 8, 7].join('.')}</p></main>`))],
 ];
 
 let failures = 0;
-for (const [label, expected, mutate] of mutations) {
-  rmSync(work, { recursive: true, force: true });
-  mkdirSync(work, { recursive: true, mode: 0o700 });
-  const dir = join(work, 'dist');
-  cpSync(release, dir, { recursive: true, dereference: true });
-  mutate(dir);
-  let output = '';
-  let exit = 0;
-  try { output = execFileSync('node', ['scripts/c6/qa-real.mjs', dir, '--no-browser'], { encoding: 'utf8', env: { ...process.env, PLANTDB_STAGING_DIR: work } }); }
-  catch (error) { output = String(error.stdout); exit = error.status; }
-  const caught = exit === 1 && output.includes(`✗ ${expected}:`);
-  if (!caught) failures += 1;
-  console.log(`${caught ? '✓ caught' : '✗ MISSED'}  ${label} → ${expected}`);
+const queue = mutations.map((m, i) => [i, ...m]);
+const lines = [];
+const run = promisify(execFile);
+async function worker() {
+  for (let job = queue.shift(); job; job = queue.shift()) {
+    const [i, label, expected, mutate] = job;
+    const own = join(work, String(i));
+    const dir = join(own, 'dist');
+    mkdirSync(own, { recursive: true, mode: 0o700 });
+    cpSync(release, dir, { recursive: true, dereference: true, filter: (src) => !/\/media$/.test(src) });
+    symlinkSync(join(realpathSync(release), 'media'), join(dir, 'media')); // images are only read
+    mutate(dir);
+    let output = '';
+    let exit = 0;
+    try { ({ stdout: output } = await run('node', ['scripts/c6/qa-real.mjs', dir, '--no-browser'], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, PLANTDB_STAGING_DIR: own, PLANTDB_CONTENT_DIR: STAGING } })); }
+    catch (error) { output = String(error.stdout); exit = error.code; }
+    const caught = exit === 1 && output.includes(`✗ ${expected}:`);
+    if (!caught) failures += 1;
+    lines[i] = `${caught ? '✓ caught' : '✗ MISSED'}  ${label} → ${expected}`;
+    rmSync(own, { recursive: true, force: true });
+  }
 }
 rmSync(work, { recursive: true, force: true });
+await Promise.all(Array.from({ length: 4 }, worker));
+rmSync(work, { recursive: true, force: true });
+console.log(lines.join('\n'));
 console.log(failures ? `MUTATION TEST: FAIL (${failures} missed)` : `MUTATION TEST: PASS (${mutations.length}/${mutations.length} detected)`);
 process.exit(failures ? 1 : 0);

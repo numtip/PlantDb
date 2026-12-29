@@ -16,6 +16,8 @@ import { C3, G2, STAGING } from './config.mjs';
 const dist = resolve(process.argv[2] ?? '');
 if (!existsSync(join(dist, 'index.html'))) { console.error('usage: qa-real.mjs <dist-dir>'); process.exit(2); }
 const browser = !process.argv.includes('--no-browser');
+// where the photographs and translation files live, even when reports go elsewhere (mutation test)
+const STAGING_SOURCE = process.env.PLANTDB_CONTENT_DIR ?? STAGING;
 
 const results = [];
 function check(name, failures, summary) {
@@ -126,15 +128,36 @@ function valuesOf(item) {
         if (!value) continue;
       }
       const s = sourceShape(value);
-      if (s.lines.length) out.push({ key: KEY_OF_LABEL.get(label), label, shape: s });
+      // a lone dash is the legacy form's "nothing here": kept in the database, not shown as a value
+      if (s.lines.length && !/^[-–—]$/.test(s.lines.join(''))) out.push({ key: KEY_OF_LABEL.get(label), label, shape: s });
     }
   }
   return out;
 }
 const sourceValues = new Map(source.map((i) => [id(i), valuesOf(i)]));
+// English copies: read from the translation files themselves, not from the database or the export
+const lineText = (html) => sourceShape(html).lines.join('');
+const english = new Map(); // source line → its English copy
+// one Thai line can occur both with and without bold and be filed twice; both English forms count as one
+const sameCopy = new Map();
+{
+  const dir = join(STAGING_SOURCE, 'translations');
+  const segments = new Map(JSON.parse(readFileSync(join(dir, 'segments.json'), 'utf8')).map((s) => [s.n, s.text]));
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.tsv'))) for (const row of readFileSync(join(dir, f), 'utf8').split('\n').filter(Boolean)) {
+    const [thai, copy] = [lineText(segments.get(Number(row.slice(0, row.indexOf('\t'))))), lineText(row.slice(row.indexOf('\t') + 1))];
+    if (english.has(thai)) sameCopy.set(copy, english.get(thai)); else english.set(thai, copy);
+  }
+}
+const isThai = (x) => /[\u0E00-\u0E7F]/.test(x);
+/** expected English lines for a source value; undefined when a Thai line has no English copy */
+const englishLines = (lines) => { const out = lines.map((l) => (isThai(l) ? english.get(l) : l)); return out.includes(undefined) ? undefined : out; };
+const manifest = JSON.parse(readFileSync(join(STAGING_SOURCE, 'media/manifest.json'), 'utf8'));
+const photoIds = (item) => [...new Set((manifest.records[id(item)]?.photos ?? []).map((p) => manifest.files[p.path].sha256.slice(0, 16)))];
 const NAME_KEYS = new Set(['varietyNameTh', 'varietyNameEn', 'titleTh', 'titleEn']);
-const namesOf = (item) => new Set([tight(decodeHTML(item.name)),
-  ...sourceValues.get(id(item)).filter((v) => NAME_KEYS.has(v.key)).map((v) => v.shape.lines.join(''))]);
+const namesOf = (item, locale) => {
+  const names = [tight(decodeHTML(item.name)), ...sourceValues.get(id(item)).filter((v) => NAME_KEYS.has(v.key)).map((v) => v.shape.lines.join(''))];
+  return new Set([...names, ...(locale === 'en' ? names.map((n) => english.get(n)).filter(Boolean) : [])]);
+};
 
 // ---------- A. exactly the public records have pages ----------
 {
@@ -183,8 +206,9 @@ const namesOf = (item) => new Set([tight(decodeHTML(item.name)),
     if (regions.length !== 1) { failures.push(`${locale} about page has ${regions.length} legacy regions`); continue; }
     if (keyOf(shape(regions[0], true)) !== expected) failures.push(`${locale} about text is not exactly the source text`);
     const siblings = regions[0].parent.children.filter((n) => n.name && n !== regions[0]);
-    const extra = siblings.filter((n) => !(n.name === 'h2' || (n.name === 'p' && elements(n, (c) => hasClass(c, 'badge')).length === 1)));
-    if (extra.length || siblings.filter((n) => n.name === 'h2').length !== 1) failures.push(`${locale} about article holds text besides the source`);
+    if (!hasClass(regions[0].parent, 'about__source') || siblings.some((n) => !(n.name === 'p' && elements(n, (c) => hasClass(c, 'badge')).length === 1))) failures.push(`${locale} about source block holds text besides the source`);
+    const copies = elements(domOf(pathOf(locale, 'about')), (n) => 'data-translation' in n.attribs);
+    if (locale === 'th' ? copies.length : copies.length !== 1 || shape(copies[0], true).lines.join('|') !== englishLines(shapes.flatMap((x) => x.lines))?.join('|')) failures.push(`${locale} about page: English copy differs from the translation file`);
   }
   for (const [path, html] of pages) if (html.includes(`data-slug="${about.alias}"`) || path.includes(`/${about.alias}/`)) failures.push(`${path} lists item 198`);
   check('about-projection', failures, 'About pages hold exactly the item 198 text, which is listed in no catalogue');
@@ -205,8 +229,8 @@ const namesOf = (item) => new Set([tight(decodeHTML(item.name)),
       if (!text.includes(v)) failures.push(`item ${id(item)} ${locale}: ${label} not on page`);
     };
     expect(item.name, 'record title');
-    for (const t of tags.filter((t) => t.item_id === id(item))) expect(t.name, 'tag');
-    for (const r of relations.filter((r) => r.item_id === id(item) && r.category_id)) expect(catName.get(r.category_id), 'category');
+    for (const t of tags.filter((t) => t.item_id === id(item))) expect(locale === 'en' ? english.get(tight(t.name)) ?? t.name : t.name, 'tag');
+    for (const r of relations.filter((r) => r.item_id === id(item) && r.category_id)) { const c = catName.get(r.category_id); expect(locale === 'en' ? english.get(tight(c)) ?? c : c, 'category'); }
     for (const field of item.fields) {
       if (!TEXT_TYPES.has(field.field_type)) continue;
       if (localeOnly[field.field_name] && localeOnly[field.field_name] !== locale) continue;
@@ -249,8 +273,10 @@ const namesOf = (item) => new Set([tight(decodeHTML(item.name)),
       if (shown.some((x) => count(shown, x) > count(expected, x))) failures.push(`${where}: ${key} shows text that is not that field's value`);
     }
     if (elements(dom, (n) => 'data-legacy' in n.attribs).length !== [...rows.values()].flat().length) failures.push(`${where}: legacy content outside a field row`);
-    const names = namesOf(item);
-    const chips = elements(dom, (n) => hasClass(n, 'detail__tags')).flatMap((n) => elements(n, (c) => hasClass(c, 'chip'))).map((c) => tight(textOf(c)));
+    const names = namesOf(item, locale);
+    const chipNodes = elements(dom, (n) => hasClass(n, 'detail__tags')).flatMap((n) => elements(n, (c) => hasClass(c, 'chip')));
+    const chips = chipNodes.map((c) => tight(c.attribs['data-tag'] ?? textOf(c)));
+    if (chipNodes.some((c) => { const src = tight(c.attribs['data-tag'] ?? ''); return tight(textOf(c)) !== (locale === 'en' && isThai(src) ? english.get(src) : src); })) failures.push(`${where}: a tag is not its source text or English copy`);
     const tagged = new Set(tags.filter((t) => t.item_id === id(item)).map((t) => tight(t.name)));
     if ([...new Set(chips)].sort().join('|') !== [...tagged].sort().join('|')) failures.push(`${where}: tags differ from the source`);
     for (const h of elements(dom, (n) => n.name === 'h1' || hasClass(n, 'detail__alt'))) if (!names.has(tight(textOf(h)))) failures.push(`${where}: heading is not one of the record's names`);
@@ -262,7 +288,7 @@ const namesOf = (item) => new Set([tight(decodeHTML(item.name)),
     }
     const html = pageOf(locale, `${SEG[item.application_id]}/${item.alias}`);
     const outside = parseDocument(mainOf(html));
-    for (const n of elements(outside, (x) => 'data-legacy' in x.attribs)) DomUtils.removeElement(n);
+    for (const n of elements(outside, (x) => 'data-legacy' in x.attribs || 'data-translation' in x.attribs)) DomUtils.removeElement(n);
     const rest = tight(textOf(outside));
     const own = all.map((v) => v.shape.lines.join('')).join('|');
     for (const x of longText) if (x.item !== id(item) && !own.includes(x.text) && rest.includes(x.text)) failures.push(`${where}: carries text of item ${x.item}`);
@@ -303,14 +329,15 @@ const namesOf = (item) => new Set([tight(decodeHTML(item.name)),
           if (/^on/.test(name)) failures.push(`${path}: event handler ${name} on <${tag}>`);
           if (/^\s*(javascript|data|vbscript):/i.test(value) && (name === 'href' || name === 'src')) failures.push(`${path}: unsafe ${name} on <${tag}>`);
         }
-        if (['img', 'iframe', 'object', 'embed', 'base'].includes(tag)) failures.push(`${path}: <${tag}> present`);
+        if (['iframe', 'object', 'embed', 'base'].includes(tag)) failures.push(`${path}: <${tag}> present`);
+        if (tag === 'img' && (depth > 0 || !(/^\/PlantDb\/media\/[0-9a-f]{16}-\d+\.webp$/.test(attrs.src ?? '') || 'data-viewer-img' in attrs))) failures.push(`${path}: image from an unexpected source`);
         if (depth > 0) {
           depth += tag === 'br' ? 0 : 1;
           if (!allowed.has(tag)) failures.push(`${path}: <${tag}> inside legacy content`);
           const bad = Object.keys(attrs).filter((a) => !(tag === 'a' && (a === 'href' || a === 'rel')) && !a.startsWith('data-astro'));
           if (bad.length) failures.push(`${path}: attribute ${bad} on <${tag}> inside legacy content`);
           if (tag === 'a' && !/^https?:\/\//.test(attrs.href ?? '')) failures.push(`${path}: non-web link inside legacy content`);
-        } else if ('data-legacy' in attrs) { depth = 1; regions += 1; }
+        } else if ('data-legacy' in attrs || 'data-translation' in attrs) { depth = 1; regions += 1; }
       },
       onclosetag(tag) { if (depth > 0 && tag !== 'br') depth -= 1; },
     });
@@ -401,7 +428,7 @@ const browsable = g2cats.filter((c) => c.application_id !== 3);
     const link = elements(n, (c) => c.name === 'a' && 'href' in c.attribs)[0];
     if (!link?.attribs.href.endsWith(`/${item.alias}/`)) failures.push(`${path}: card for ${id(item)} links elsewhere`);
     const titles = [n.attribs['data-name'] ?? '', ...elements(n, (c) => hasClass(c, 'card__title')).map(textOf)];
-    if (titles.length < 2 || titles.some((x) => !namesOf(item).has(tight(x)))) failures.push(`${path}: card for ${id(item)} carries another name`);
+    if (titles.length < 2 || titles.some((x) => !namesOf(item, path.startsWith('/en/') ? 'en' : 'th').has(tight(x)))) failures.push(`${path}: card for ${id(item)} carries another name`);
   }
   check('listing-sets', failures, `${listings} listings hold exactly their source records`);
 }
@@ -415,14 +442,77 @@ const browsable = g2cats.filter((c) => c.application_id !== 3);
     if (!html.includes(g2items.get(id(item)).elements_sha256.slice(0, 16))) failures.push(`item ${id(item)} ${locale}: source hash missing`);
     const thaiTitle = /[\u0E00-\u0E7F]/.test(item.name);
     const hasEnglishName = item.fields.some((f) => ['ชื่อพันธุ์(Eng)', 'ชื่อเรื่อง(Eng)'].includes(f.field_name) && f.leaves_nonempty.length);
-    const badge = /<span class="badge"[^>]*>\s*⚠︎/.test(html);
-    if (locale === 'en' && thaiTitle && !hasEnglishName && !badge) failures.push(`item ${id(item)} en: Thai fallback without a badge`);
+    const notice = /<p class="detail__notice"[^>]*data-unreviewed/.test(html);
+    if (locale === 'en' && thaiTitle && !hasEnglishName && !notice) failures.push(`item ${id(item)} en: translated name without the unreviewed notice`);
+    if (locale === 'th' && /data-translation|data-unreviewed/.test(html)) failures.push(`item ${id(item)} th: translation shown on the Thai page`);
   });
   for (const [path, html] of pages) {
     if (/demo-fixture|demo:item:|ข้อมูลตัวอย่างเพื่อการออกแบบ|Demo content for design review|design preview/.test(html)) failures.push(`${path}: demo wording on real data`);
     if (!html.includes('class="staging-banner"') || !/content="noindex, nofollow"/.test(html)) failures.push(`${path}: missing staging banner or noindex`);
   }
   check('localization-provenance', failures, `lang, fallback badge, provenance id + hash, staging marking on ${pages.size} pages`);
+}
+
+// ---------- K. English copies: complete, exactly as filed, and always marked unreviewed ----------
+{
+  const failures = [];
+  let copies = 0;
+  const thaiByNature = new Set(['varietyNameTh', 'titleTh', 'researchers', 'abstract']);
+  eachDetail((item, locale, html) => {
+    if (locale !== 'en') return;
+    const where = `item ${id(item)} en`;
+    const dom = domOf(pathOf(locale, `${SEG[item.application_id]}/${item.alias}`));
+    let marked = 0;
+    for (const dd of elements(dom, (n) => n.name === 'dd' && 'data-field' in n.attribs)) {
+      const key = dd.attribs['data-field'];
+      const shown = elements(dd, (n) => 'data-translation' in n.attribs);
+      const thai = elements(dd, (n) => 'data-legacy' in n.attribs).map((n) => shape(n, true).lines).filter((l) => l.some(isThai));
+      if (thaiByNature.has(key)) { if (shown.length) failures.push(`${where}: ${key} should not be translated`); continue; }
+      const want = thai.map((l) => englishLines(l)?.join('|')).sort();
+      const got = shown.map((n) => shape(n, true).lines.map((l) => sameCopy.get(l) ?? l).join('|')).sort();
+      copies += got.length;
+      if (want.join('\n') !== got.join('\n')) failures.push(`${where}: ${key} English copy is missing or differs from the translation file`);
+      if (got.some(isThai)) failures.push(`${where}: ${key} English copy still holds Thai`);
+      if (shown.some((n) => n.attribs['data-translation'] !== 'approved')) {
+        marked += 1;
+        if (!elements(dd, (n) => n.name === 'summary').some((n) => /Unreviewed translation/.test(textOf(n)))) failures.push(`${where}: ${key} translation is not marked unreviewed`);
+      }
+    }
+    if (marked && !/data-unreviewed/.test(html)) failures.push(`${where}: no unreviewed notice`);
+  });
+  check('translations', failures, `${copies} English field copies match the translation files and are marked unreviewed`);
+}
+
+// ---------- L. photographs: each record shows its own originals, all of them, in order ----------
+{
+  const failures = [];
+  let shown = 0;
+  const idOf = (n) => n.attribs.src?.match(/\/media\/([0-9a-f]{16})-/)?.[1];
+  eachDetail((item, locale) => {
+    const where = `item ${id(item)} ${locale}`;
+    const dom = domOf(pathOf(locale, `${SEG[item.application_id]}/${item.alias}`));
+    const got = elements(dom, (n) => n.name === 'a' && 'data-main' in n.attribs).map((n) => idOf(elements(n, (x) => x.name === 'img')[0]));
+    shown += got.length;
+    if (got.join() !== photoIds(item).join()) failures.push(`${where}: photographs differ from the manifest`);
+    if (elements(dom, (n) => hasClass(n, 'gallery')).some((g) => elements(g, (n) => n.name === 'img' && 'data-w' in n.attribs).some((n) => !n.attribs.alt))) failures.push(`${where}: photograph without a text alternative`);
+  });
+  const bySlug = new Map(publicItems.map((i) => [i.alias, i]));
+  for (const [path] of pages) for (const card of elements(domOf(path), (n) => hasClass(n, 'card') && n.name === 'article')) {
+    const slug = elements(card, (n) => n.name === 'a')[0]?.attribs.href.split('/').at(-2);
+    const img = elements(card, (n) => n.name === 'img')[0];
+    if (!img || idOf(img) !== photoIds(bySlug.get(slug))[0]) failures.push(`${path}: card ${slug} shows another record's photograph`);
+  }
+  for (const [path] of pages) for (const li of elements(domOf(path), (n) => hasClass(n, 'wall')).flatMap((w) => elements(w, (n) => n.name === 'a'))) {
+    const item = bySlug.get(li.attribs.href.split('/').at(-2));
+    if (idOf(elements(li, (n) => n.name === 'img')[0]) !== photoIds(item)[0]) failures.push(`${path}: wall photograph does not belong to its record`);
+  }
+  const served = new Set(files.filter((f) => /\/media\/[^/]+$/.test(f)).map((f) => f.split('/').at(-1)));
+  const allowed = new Set(publicItems.flatMap(photoIds));
+  for (const f of served) if (!allowed.has(f.slice(0, 16))) failures.push(`served image ${f} belongs to no public record`);
+  for (const [path, html] of pages) for (const m of html.matchAll(/\/PlantDb\/media\/([0-9a-f]{16}-\d+\.webp)/g)) if (!served.has(m[1])) failures.push(`${path}: image file missing`);
+  const missing = publicItems.filter((i) => !photoIds(i).length).map(id);
+  if (missing.length) failures.push(`records without a photograph: ${missing}`);
+  check('photographs', failures, `${shown} gallery photographs on record pages match the manifest; ${served.size} image files, none from unpublished records`);
 }
 
 // ---------- J. the shipped search and filters, in a real browser ----------
